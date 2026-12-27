@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.6.0] - 2026-12-27
 
 > **Minimum SDK requirement raised.** This release requires **Dart `>=3.12.0 <4.0.0`** and **Flutter `>=3.44.0`**. On older toolchains, such as Flutter 3.35, `flutter pub get` fails to resolve. Upgrade the SDK before updating, or remain on `scroll_infinity: 0.5.2`.
 
