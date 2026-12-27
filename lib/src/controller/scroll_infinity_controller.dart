@@ -1,8 +1,8 @@
-// The `ScrollInfinity`, `ScrollController`, and `TextEditingController`
-// references below are documentation-only and would otherwise require
-// importing `scroll_infinity.dart` (creating an import cycle) and
-// `package:flutter/material.dart` (an unused import) purely for doc links.
-// ignore_for_file: comment_references
+/// @docImport 'package:scroll_infinity/src/widget/scroll_infinity.dart';
+library;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 /// Interface implemented by [ScrollInfinity]'s state so a
 /// [ScrollInfinityController] can drive it without depending on the
@@ -35,30 +35,43 @@ abstract class ScrollInfinityControllerState {
 /// Like [ScrollController] or [TextEditingController], a single controller
 /// must not be attached to more than one [ScrollInfinity] at a time, and it
 /// is the caller's responsibility to [dispose] it when it created the
-/// instance itself.
+/// instance itself. It can move to another [ScrollInfinity], including one
+/// remounted with a new [Key], which it then drives instead.
 class ScrollInfinityController {
-  ScrollInfinityControllerState? _state;
+  /// The attached states, oldest first.
+  ///
+  /// Holds more than one only while a frame moves this controller between
+  /// lists: with a new [Key], for instance, the new list is mounted before
+  /// the old one is disposed.
+  final _states = <ScrollInfinityControllerState>[];
+
+  /// The state this controller drives.
+  ScrollInfinityControllerState? get _state => _states.lastOrNull;
 
   /// Attaches this controller to a [ScrollInfinity] state.
   ///
   /// Called by [ScrollInfinity] itself; not meant to be called directly.
+  @internal
   void attach(ScrollInfinityControllerState state) {
-    assert(
-      _state == null,
-      'This ScrollInfinityController is already attached to a '
-      'ScrollInfinity widget.',
-    );
-    _state = state;
+    _states.add(state);
+
+    if (kDebugMode && _states.length == 2) {
+      // By the end of the frame, a list being replaced has detached.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        assert(
+          _states.length <= 1,
+          'This ScrollInfinityController is attached to more than one '
+          'ScrollInfinity widget.',
+        );
+      });
+    }
   }
 
   /// Detaches this controller from a [ScrollInfinity] state.
   ///
   /// Called by [ScrollInfinity] itself; not meant to be called directly.
-  void detach(ScrollInfinityControllerState state) {
-    if (identical(_state, state)) {
-      _state = null;
-    }
-  }
+  @internal
+  void detach(ScrollInfinityControllerState state) => _states.remove(state);
 
   /// Whether a fetch is currently in progress.
   bool get isLoading => _state?.isLoading ?? false;
@@ -86,7 +99,5 @@ class ScrollInfinityController {
 
   /// Releases this controller. Call this only when the controller was
   /// created by the caller and is not managed by an ancestor widget.
-  void dispose() {
-    _state = null;
-  }
+  void dispose() => _states.clear();
 }
