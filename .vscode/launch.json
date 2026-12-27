@@ -5,23 +5,6 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "scroll_infinity",
-      "request": "launch",
-      "type": "dart"
-    },
-    {
-      "name": "scroll_infinity (profile mode)",
-      "request": "launch",
-      "type": "dart",
-      "flutterMode": "profile"
-    },
-    {
-      "name": "scroll_infinity (release mode)",
-      "request": "launch",
-      "type": "dart",
-      "flutterMode": "release"
-    },
-    {
       "name": "example",
       "cwd": "example",
       "request": "launch",
