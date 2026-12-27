@@ -128,8 +128,16 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
     return false;
   }
 
+  /// Whether the list changed since its last build, so [_metrics] still
+  /// describes the previous content.
+  ///
+  /// Acting on them would fetch one page too many, e.g. when a page lands
+  /// between a frame's layout and the delivery of its metrics.
+  bool get _isRebuildPending => (context as Element).dirty;
+
   bool get _canLoadAutomatically =>
       mounted &&
+      !_isRebuildPending &&
       widget.automaticLoading &&
       !_isLoading &&
       !_isEndOfList &&
@@ -274,6 +282,16 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
     }
   }
 
+  /// The caller's physics, or, with pull-to-refresh, physics that accept the
+  /// gesture even when the content is too short to scroll.
+  ScrollPhysics? get _physics {
+    if (widget.physics != null || !widget.enablePullToRefresh) {
+      return widget.physics;
+    }
+
+    return const AlwaysScrollableScrollPhysics();
+  }
+
   Widget _buildListView() {
     final hasHeader = widget.header != null;
     final headerCount = hasHeader ? 1 : 0;
@@ -313,7 +331,7 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
         scrollDirection: widget.scrollDirection,
         reverse: widget.reverse,
         padding: widget.padding,
-        physics: widget.physics,
+        physics: _physics,
         shrinkWrap: widget.shrinkWrap,
         scrollCacheExtent: cacheExtent,
         itemExtent: widget.itemExtent,
@@ -331,7 +349,7 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
       scrollDirection: widget.scrollDirection,
       reverse: widget.reverse,
       padding: widget.padding,
-      physics: widget.physics,
+      physics: _physics,
       shrinkWrap: widget.shrinkWrap,
       scrollCacheExtent: cacheExtent,
       addAutomaticKeepAlives: widget.addAutomaticKeepAlives,

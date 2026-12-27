@@ -92,6 +92,11 @@ class ScrollInfinity<T> extends StatefulWidget {
          'itemExtent and prototypeItem cannot be combined with '
          'separatorBuilder, because separators do not share the item '
          'extent.',
+       ),
+       assert(
+         !enablePullToRefresh || scrollDirection == Axis.vertical,
+         'enablePullToRefresh requires a vertical list, because '
+         'RefreshIndicator ignores horizontal drags.',
        );
 
   // Core Data Handling
@@ -215,9 +220,20 @@ class ScrollInfinity<T> extends StatefulWidget {
 
   /// Wraps the list in a [RefreshIndicator] that resets and refetches from
   /// [initialPageIndex] on pull-to-refresh. Defaults to `false`.
+  ///
+  /// Requires a vertical list. The gesture also works while the content is
+  /// too short to scroll, unless [physics] says otherwise.
+  ///
+  /// The gesture always starts at the top of the list. With [reverse], that
+  /// is where the last loaded items are, not the first ones.
   final bool enablePullToRefresh;
 
-  /// Passed directly to the underlying [ListView.physics].
+  /// Passed to the underlying [ListView.physics].
+  ///
+  /// When `null` and [enablePullToRefresh] is `true`,
+  /// [AlwaysScrollableScrollPhysics] is used so that a short list can be
+  /// pulled. To combine other physics with pull-to-refresh, pass them as its
+  /// `parent`.
   final ScrollPhysics? physics;
 
   /// Passed directly to the underlying [ListView.shrinkWrap].

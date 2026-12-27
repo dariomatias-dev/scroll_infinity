@@ -347,6 +347,81 @@ void main() {
       );
 
       testWidgets(
+        'A page that loads before the first frame ends fetches no other',
+        (tester) async {
+          var callCount = 0;
+
+          await tester.pumpWidget(
+            buildTestableWidget(
+              ScrollInfinity<String>(
+                maxItems: 10,
+                // No delay, as with cached data: the page lands before the
+                // metrics of the loading state are reported.
+                loadData: (page) async {
+                  callCount++;
+                  return List.generate(10, (i) => 'Item ${page * 10 + i}');
+                },
+                itemBuilder: (item, index) {
+                  return SizedBox(height: 200, child: Text(item));
+                },
+              ),
+            ),
+          );
+
+          await tester.pumpAndSettle();
+
+          expect(callCount, 1);
+        },
+      );
+
+      testWidgets(
+        'Scrolling before a loaded page is laid out fetches no other',
+        (tester) async {
+          final scrollController = ScrollController();
+          addTearDown(scrollController.dispose);
+
+          final secondPage = Completer<List<String>?>();
+          var callCount = 0;
+
+          await tester.pumpWidget(
+            buildTestableWidget(
+              ScrollInfinity<String>(
+                maxItems: 10,
+                scrollController: scrollController,
+                loadData: (page) {
+                  callCount++;
+                  return page == 1 ? secondPage.future : mockLoadData(page);
+                },
+                itemBuilder: (item, index) {
+                  return SizedBox(height: 200, child: Text(item));
+                },
+              ),
+            ),
+          );
+
+          await tester.pumpAndSettle();
+
+          final end = scrollController.position.maxScrollExtent;
+          scrollController.jumpTo(end - 100);
+          await tester.pump();
+          expect(callCount, 2);
+
+          secondPage.complete(List.generate(10, (i) => 'Item ${10 + i}'));
+          await tester.idle();
+
+          // Still the old extent, although the page has already arrived.
+          expect(
+            scrollController.position.maxScrollExtent,
+            lessThan(end + 200),
+          );
+          scrollController.jumpTo(end - 50);
+          await tester.pumpAndSettle();
+
+          expect(callCount, 2);
+        },
+      );
+
+      testWidgets(
         'Keeps loading when the viewport grows past the loaded items',
         (tester) async {
           tester.view.devicePixelRatio = 1;
@@ -3191,6 +3266,84 @@ void main() {
         },
       );
 
+      // The states with too little content to scroll, where the gesture is
+      // the natural way to try again.
+      for (final (state, target, loadData) in [
+        ('short', 'Item 0', (int page) => mockLoadData(page, totalItems: 3)),
+        (
+          'empty',
+          'No items found.',
+          (int page) => mockLoadData(page, totalItems: 0),
+        ),
+        (
+          'failed',
+          'Try Again',
+          (int page) => mockLoadData(page, throwErrorOnPage: true),
+        ),
+      ]) {
+        testWidgets(
+          'A pull refetches a list whose first page is $state',
+          (tester) async {
+            var callCount = 0;
+
+            await tester.pumpWidget(
+              buildTestableWidget(
+                ScrollInfinity<String>(
+                  maxItems: 10,
+                  enablePullToRefresh: true,
+                  loadData: (page) {
+                    callCount++;
+                    return loadData(page);
+                  },
+                  itemBuilder: (item, index) => Text(item),
+                ),
+              ),
+            );
+
+            await tester.pumpAndSettle();
+            expect(callCount, 1);
+
+            await tester.fling(find.text(target), const Offset(0, 300), 1000);
+            await tester.pumpAndSettle();
+
+            expect(callCount, 2);
+          },
+          variant: const TargetPlatformVariant({
+            TargetPlatform.android,
+            TargetPlatform.iOS,
+          }),
+        );
+      }
+
+      testWidgets(
+        'enablePullToRefresh keeps the physics supplied by the caller',
+        (tester) async {
+          var callCount = 0;
+
+          await tester.pumpWidget(
+            buildTestableWidget(
+              ScrollInfinity<String>(
+                maxItems: 10,
+                enablePullToRefresh: true,
+                physics: const NeverScrollableScrollPhysics(),
+                loadData: (page) {
+                  callCount++;
+                  return mockLoadData(page, totalItems: 3);
+                },
+                itemBuilder: (item, index) => Text(item),
+              ),
+            ),
+          );
+
+          await tester.pumpAndSettle();
+
+          await tester.fling(find.text('Item 0'), const Offset(0, 300), 1000);
+          await tester.pumpAndSettle();
+
+          expect(callCount, 1);
+        },
+      );
+
       testWidgets(
         'onRefresh future stays pending until the refetch completes',
         (tester) async {
@@ -3589,6 +3742,19 @@ void main() {
             maxItems: 5,
             prototypeItem: const SizedBox(height: 42),
             separatorBuilder: (context, index) => const Divider(),
+            loadData: (page) async => [],
+            itemBuilder: (item, index) => Text(item),
+          ),
+          throwsAssertionError,
+        );
+      });
+
+      test('enablePullToRefresh requires a vertical list', () {
+        expect(
+          () => ScrollInfinity<String>(
+            maxItems: 5,
+            enablePullToRefresh: true,
+            scrollDirection: Axis.horizontal,
             loadData: (page) async => [],
             itemBuilder: (item, index) => Text(item),
           ),
