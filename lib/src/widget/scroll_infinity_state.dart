@@ -440,29 +440,6 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
     );
   }
 
-  Widget _buildFooter(_ScrollInfinityFooterType footerType) {
-    switch (footerType) {
-      case _ScrollInfinityFooterType.error:
-        return _buildRetryWidget(_error!);
-      case _ScrollInfinityFooterType.retryLimitReached:
-        return widget.retryLimitReached ??
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('Retry limit has been reached.'),
-              ),
-            );
-      case _ScrollInfinityFooterType.loading:
-        return _buildLoadingIndicator();
-      case _ScrollInfinityFooterType.manualLoad:
-        return _buildLoadMoreWidget();
-      case _ScrollInfinityFooterType.empty:
-        return widget.empty ?? const Center(child: Text('No items found.'));
-      case _ScrollInfinityFooterType.none:
-        return const SizedBox.shrink();
-    }
-  }
-
   /// Every change to the pagination state goes through here, so it is also
   /// where the controller learns about them.
   @override
