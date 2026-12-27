@@ -1,4 +1,4 @@
-import 'package:example/main.dart';
+import 'package:example/playground/display_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Scrolls to and taps the control labeled [title], then pumps a frame.
