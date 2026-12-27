@@ -463,6 +463,14 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
     }
   }
 
+  /// Every change to the pagination state goes through here, so it is also
+  /// where the controller learns about them.
+  @override
+  void setState(VoidCallback fn) {
+    super.setState(fn);
+    widget.controller?.handleStateChange();
+  }
+
   @override
   void initState() {
     super.initState();

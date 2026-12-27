@@ -2976,6 +2976,177 @@ void main() {
       );
 
       testWidgets(
+        'Notifies listeners once per change of state',
+        (tester) async {
+          final controller = ScrollInfinityController();
+          addTearDown(controller.dispose);
+
+          final states = <String>[];
+          controller.addListener(() {
+            states.add(
+              [
+                if (controller.isLoading) 'loading',
+                if (controller.hasError) 'error',
+                if (controller.hasReachedEnd) 'end',
+              ].join('+'),
+            );
+          });
+
+          var callCount = 0;
+
+          await tester.pumpWidget(
+            buildTestableWidget(
+              ScrollInfinity<String>(
+                maxItems: 10,
+                controller: controller,
+                loadData: (page) {
+                  callCount++;
+                  return mockLoadData(
+                    page,
+                    totalItems: 3,
+                    throwErrorOnPage: callCount == 1,
+                  );
+                },
+                itemBuilder: (item, index) => Text(item),
+              ),
+            ),
+          );
+
+          await tester.pumpAndSettle();
+          expect(states, ['loading', 'error']);
+
+          states.clear();
+          controller.retry();
+          await tester.pumpAndSettle();
+          expect(states, ['loading', 'end']);
+
+          states.clear();
+          controller.refresh();
+          await tester.pump();
+          // Restarts the fetch, but the list is already loading.
+          controller.refresh();
+          await tester.pumpAndSettle();
+          expect(states, ['loading', 'end']);
+
+          // The controller goes back to its defaults with no list attached.
+          states.clear();
+          await tester.pumpWidget(const SizedBox());
+          expect(states, ['']);
+        },
+      );
+
+      testWidgets(
+        'Listeners can rebuild while the list is mounted, replaced and '
+        'removed',
+        (tester) async {
+          final controller = ScrollInfinityController();
+          addTearDown(controller.dispose);
+
+          Widget buildCategory(String? category) {
+            return buildTestableWidget(
+              Column(
+                children: [
+                  ListenableBuilder(
+                    listenable: controller,
+                    builder: (context, _) {
+                      return Text(controller.isLoading ? 'Busy' : 'Idle');
+                    },
+                  ),
+                  if (category != null)
+                    Expanded(
+                      child: ScrollInfinity<String>(
+                        key: ValueKey(category),
+                        maxItems: 10,
+                        controller: controller,
+                        loadData: (page) => mockLoadData(page, totalItems: 3),
+                        itemBuilder: (item, index) => Text(item),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          }
+
+          for (final category in ['Books', 'Games']) {
+            await tester.pumpWidget(buildCategory(category));
+            await tester.pump();
+            expect(find.text('Busy'), findsOneWidget);
+
+            await tester.pumpAndSettle();
+            expect(find.text('Idle'), findsOneWidget);
+          }
+
+          controller.refresh();
+          await tester.pump();
+          await tester.pump();
+          expect(find.text('Busy'), findsOneWidget);
+
+          // Removed while loading.
+          await tester.pumpWidget(buildCategory(null));
+          await tester.pumpAndSettle();
+          expect(find.text('Idle'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
+      );
+
+      testWidgets(
+        'Notifies when it takes over a list that is already loaded',
+        (tester) async {
+          final controller = ScrollInfinityController();
+          addTearDown(controller.dispose);
+
+          var notifications = 0;
+          controller.addListener(() => notifications++);
+
+          Widget buildList(ScrollInfinityController? controller) {
+            return buildTestableWidget(
+              ScrollInfinity<String>(
+                maxItems: 10,
+                controller: controller,
+                loadData: (page) => mockLoadData(page, totalItems: 3),
+                itemBuilder: (item, index) => Text(item),
+              ),
+            );
+          }
+
+          await tester.pumpWidget(buildList(null));
+          await tester.pumpAndSettle();
+
+          await tester.pumpWidget(buildList(controller));
+          await tester.pumpAndSettle();
+
+          expect(notifications, 1);
+          expect(controller.hasReachedEnd, isTrue);
+        },
+      );
+
+      testWidgets(
+        'Can be disposed while a notification is pending',
+        (tester) async {
+          final controller = ScrollInfinityController();
+
+          await tester.pumpWidget(
+            buildTestableWidget(
+              ScrollInfinity<String>(
+                maxItems: 10,
+                controller: controller,
+                loadData: (page) => mockLoadData(page, totalItems: 3),
+                itemBuilder: (item, index) => Text(item),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          controller
+            ..refresh()
+            ..dispose();
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+        },
+      );
+
+      testWidgets(
         'Becomes inert without throwing after ScrollInfinity is disposed',
         (tester) async {
           final controller = ScrollInfinityController();
