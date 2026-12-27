@@ -2,16 +2,16 @@
 
 ## [Unreleased]
 
-> **Minimum SDK requirement raised.** This release requires **Dart `>=3.12.0 <4.0.0`** and **Flutter `>=3.44.0`**. On older toolchains — such as Flutter 3.35 — `flutter pub get` fails to resolve. Upgrade the SDK before updating, or remain on `scroll_infinity: 0.5.2`.
+> **Minimum SDK requirement raised.** This release requires **Dart `>=3.12.0 <4.0.0`** and **Flutter `>=3.44.0`**. On older toolchains, such as Flutter 3.35, `flutter pub get` fails to resolve. Upgrade the SDK before updating, or remain on `scroll_infinity: 0.5.2`.
 
 ### Added
 
-- `ScrollInfinityController` for driving the list from outside the widget, exposing `refresh()`, `retry()`, and the `hasReachedEnd` getter.
+- `ScrollInfinityController` for driving the list from outside the widget, exposing `refresh()`, `retry()`, `isLoading`, `hasError`, and `hasReachedEnd`. It notifies its listeners when the loading state changes.
 - `scrollController` property, accepting an external `ScrollController` for scroll-to-top and offset reading.
-- `enablePullToRefresh` property, wrapping the list in a `RefreshIndicator`.
+- `enablePullToRefresh` property, wrapping the list in a `RefreshIndicator`. The items stay on screen until the new first page arrives.
 - `reverse` property for reversed scroll direction, such as chat-style lists.
 - `loadMoreThreshold` property, configuring the distance from the list end that triggers the next page.
-- `onError` callback, exposing the failure that caused the error state for logging and reporting.
+- `onError` callback, exposing the failure and its stack trace for logging and reporting. Without it, failures are printed to the console in debug mode.
 - `onItemsLoaded` callback, reporting each loaded page for analytics.
 - `onEndOfList` callback, fired when pagination reaches the last page.
 - Passthrough of `physics`, `shrinkWrap`, `cacheExtent`, `itemExtent`, `prototypeItem`, `addAutomaticKeepAlives`, `keyboardDismissBehavior`, and `restorationId` to the underlying `ListView`.
@@ -22,11 +22,13 @@
 
 - **BREAKING.** Raised the minimum SDK to Dart 3.12 / Flutter 3.44.
 - **BREAKING.** `tryAgainBuilder` now receives the failure as its first argument, changing its signature from `(VoidCallback action)` to `(Object error, VoidCallback action)`.
-- **BREAKING.** Changing the `loadData` closure no longer resets the list. `didUpdateWidget` no longer compares the `loadData` reference, so parent rebuilds that recreate the closure no longer discard loaded pages. Only `maxItems` and `interval` — both safe value comparisons — still trigger a reset.
+- **BREAKING.** Changing the `loadData` closure no longer resets the list. `didUpdateWidget` no longer compares the `loadData` reference, so parent rebuilds that recreate the closure no longer discard loaded pages. Only a new `maxItems`, `interval`, or `initialPageIndex` triggers a reset.
+- **BREAKING.** `maxItems` must be greater than zero, which is now asserted.
+- After 10 consecutive pages that do not fill the viewport, a "Load More" button is shown instead of fetching without limit.
 - Reorganized `lib/src` into layered folders and split the core widget into smaller components.
 - Moved retry-limit state into the footer enum, leaving the builder extension responsible only for mapping footer states to widgets.
 - Adopted the `very_good_analysis` lint set and Dart 3.12 tall-style formatting.
-- Expanded the example into a configurable demo covering the full API surface.
+- Rebuilt the example as an app with a product catalog and a playground for most properties.
 
 ### Removed
 
@@ -36,9 +38,12 @@
 
 - Stale results from a superseded fetch no longer overwrite fresh state. A generation counter incremented on reset invalidates in-flight fetches, discarding their results, errors, and loading-state cleanup.
 - `maxRetries` is now enforced when retrying through `retry()`, not only through the built-in retry button.
-- `onError` is now invoked when `loadData` returns `null`, not only when it throws.
 - Reset now awaits the refetch, and the scroll controller is guarded while unattached.
 - State is now reset when `interval` changes, even when `loadData` and `maxItems` are unchanged.
+- Loading now continues when the viewport grows, such as on rotation, and when `automaticLoading` is turned on.
+- A list built below another route, such as with a deep link, no longer throws and fills the viewport once revealed.
+- Scrolling as a page arrives no longer requests an extra page.
+- A page that fails while being read no longer leaves part of its items in the list.
 
 ### Performance
 
@@ -72,7 +77,7 @@ tryAgainBuilder: (error, action) => Column(
 
 #### `loadData` no longer resets the list
 
-If you relied on swapping the `loadData` closure to load a different data source, request the reset explicitly — either with a new `Key`, which remounts the widget from scratch, or with `controller.refresh()`, which keeps the same instance.
+If you relied on swapping the `loadData` closure to load a different data source, request the reset explicitly, either with a new `Key`, which remounts the widget from scratch, or with `controller.refresh()`, which keeps the same instance.
 
 ```dart
 // Before: recreating the closure reset the list implicitly.
@@ -153,7 +158,7 @@ ScrollInfinity(
 - **Testing**: Added test cases to cover core functionalities.
 - **Updated Documentation**: Revised and expanded the documentation, including full usage examples and explanations of new features.
 
-## [0.4.0] - 2024-01-02
+## [0.4.0] - 2025-01-02
 
 - **Restructuring of the Listing Algorithm**: The algorithm has been rewritten to provide a more efficient and seamless user experience.
 - **Auto-fill Listing Feature**: The listing now automatically fills itself whenever visible space is available on the screen.
