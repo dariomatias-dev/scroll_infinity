@@ -23,7 +23,10 @@ class ExampleConfig {
     required this.enablePullToRefresh,
     required this.enableInterval,
     required this.useRealItemIndex,
+    required this.enableFixedExtent,
+    required this.enableBouncingPhysics,
     required this.enableInitialItems,
+    required this.enableEmptyList,
     required this.automaticLoading,
     required this.simulateErrors,
     required this.enableRetry,
@@ -71,8 +74,17 @@ class ExampleConfig {
   /// Whether data items and placeholders keep independent indexes.
   final bool useRealItemIndex;
 
+  /// Whether every child is forced to the same extent.
+  final bool enableFixedExtent;
+
+  /// Whether the list bounces at its ends on every platform.
+  final bool enableBouncingPhysics;
+
   /// Whether the list is seeded with items before the first fetch.
   final bool enableInitialItems;
+
+  /// Whether the mock data source has no items at all.
+  final bool enableEmptyList;
 
   /// Whether new pages are fetched automatically on scroll.
   final bool automaticLoading;

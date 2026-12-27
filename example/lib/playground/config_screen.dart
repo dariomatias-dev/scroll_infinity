@@ -35,7 +35,10 @@ class _ConfigScreenState extends State<ConfigScreen> {
   bool _reverse = false;
   bool _scrollbars = true;
   bool _enablePullToRefresh = false;
+  bool _enableFixedExtent = false;
+  bool _enableBouncingPhysics = false;
   bool _enableInitialItems = false;
+  bool _enableEmptyList = false;
   bool _automaticLoading = true;
   bool _enableInterval = false;
   bool _useRealItemIndex = true;
@@ -73,7 +76,11 @@ class _ConfigScreenState extends State<ConfigScreen> {
       enablePullToRefresh: _isVertical && _enablePullToRefresh,
       enableInterval: _enableInterval,
       useRealItemIndex: _useRealItemIndex,
+      // Separators do not share the extent of the items.
+      enableFixedExtent: _enableFixedExtent && !_enableSeparators,
+      enableBouncingPhysics: _enableBouncingPhysics,
       enableInitialItems: _enableInitialItems,
+      enableEmptyList: _enableEmptyList,
       automaticLoading: _automaticLoading,
       simulateErrors: _simulateErrors,
       enableRetry: _enableRetry,
@@ -168,6 +175,20 @@ class _ConfigScreenState extends State<ConfigScreen> {
                 enabled: _isVertical,
                 onChanged: (value) => _enablePullToRefresh = value,
               ),
+              _buildSwitch(
+                title: 'Fixed Item Extent',
+                subtitle: _enableSeparators
+                    ? 'Not available with separators'
+                    : 'Also applies to the header and the footer',
+                value: _enableFixedExtent && !_enableSeparators,
+                enabled: !_enableSeparators,
+                onChanged: (value) => _enableFixedExtent = value,
+              ),
+              _buildSwitch(
+                title: 'Bouncing Physics',
+                value: _enableBouncingPhysics,
+                onChanged: (value) => _enableBouncingPhysics = value,
+              ),
               const SizedBox(height: 24),
               const FieldTitle(title: 'Data & Pagination'),
               const Divider(),
@@ -188,6 +209,12 @@ class _ConfigScreenState extends State<ConfigScreen> {
                 subtitle: 'Seed the list before the first fetch',
                 value: _enableInitialItems,
                 onChanged: (value) => _enableInitialItems = value,
+              ),
+              _buildSwitch(
+                title: 'Empty List',
+                subtitle: 'The first page comes back without items',
+                value: _enableEmptyList,
+                onChanged: (value) => _enableEmptyList = value,
               ),
               _buildSwitch(
                 title: 'Automatic Loading',

@@ -236,5 +236,49 @@ void main() {
         expect(inExample(find.byType(ElevatedButton)), findsNothing);
       },
     );
+
+    testWidgets('Empty List shows the custom empty widget', (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: ConfigScreen()));
+
+      await toggleOption(tester, 'Empty List');
+      await toggleOption(tester, 'Custom Builders');
+      await openExample(tester);
+      await tester.pump(const Duration(seconds: 2));
+
+      expect(find.text('Nothing here yet.'), findsOneWidget);
+    });
+
+    testWidgets('Fixed extent and bouncing physics reach the list', (
+      tester,
+    ) async {
+      await tester.pumpWidget(const MaterialApp(home: ConfigScreen()));
+
+      await toggleOption(tester, 'Simulate Errors');
+      await toggleOption(tester, 'Header');
+      await toggleOption(tester, 'Fixed Item Extent');
+      await toggleOption(tester, 'Bouncing Physics');
+      await openExample(tester);
+      await tester.pump(const Duration(seconds: 2));
+
+      final listView = tester.widget<ListView>(
+        inExample(find.byType(ListView)),
+      );
+      expect(listView.itemExtent, 100);
+      expect(listView.physics, isA<BouncingScrollPhysics>());
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('The scroll action points to the first item', (tester) async {
+      await tester.pumpWidget(const MaterialApp(home: ConfigScreen()));
+
+      await toggleOption(tester, 'Simulate Errors');
+      await toggleOption(tester, 'Horizontal');
+      await toggleOption(tester, 'Reverse (chat-style)');
+      await openExample(tester);
+
+      expect(find.byIcon(Icons.last_page), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 2));
+    });
   });
 }

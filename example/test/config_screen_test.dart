@@ -123,5 +123,23 @@ void main() {
         await tester.pump(const Duration(seconds: 2));
       },
     );
+
+    testWidgets('Fixed Item Extent is not available with separators', (
+      tester,
+    ) async {
+      await tester.pumpWidget(const MaterialApp(home: ConfigScreen()));
+
+      await toggleOption(tester, 'Simulate Errors');
+      await toggleOption(tester, 'Fixed Item Extent');
+      await toggleOption(tester, 'Separators');
+
+      expect(find.text('Not available with separators'), findsOneWidget);
+
+      // The list would reject both options together.
+      await openExample(tester);
+      expect(tester.takeException(), isNull);
+
+      await tester.pump(const Duration(seconds: 2));
+    });
   });
 }

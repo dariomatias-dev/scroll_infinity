@@ -35,6 +35,17 @@ class _DisplayScreenState extends State<DisplayScreen> {
 
   bool get _isVertical => _config.scrollDirection == Axis.vertical;
 
+  /// An icon that points to where the first item is.
+  IconData get _scrollToStartIcon {
+    if (_isVertical) {
+      return _config.reverse
+          ? Icons.vertical_align_bottom
+          : Icons.vertical_align_top;
+    }
+
+    return _config.reverse ? Icons.last_page : Icons.first_page;
+  }
+
   @override
   void dispose() {
     _controller.dispose();
@@ -62,6 +73,8 @@ class _DisplayScreenState extends State<DisplayScreen> {
   /// returning a partial page.
   Future<List<Color>?> _loadData(int pageIndex) async {
     await Future<void>.delayed(const Duration(milliseconds: 1500));
+
+    if (_config.enableEmptyList) return [];
 
     final page = pageIndex - _config.initialPageIndex;
 
@@ -169,6 +182,17 @@ class _DisplayScreenState extends State<DisplayScreen> {
       reverse: _config.reverse,
       scrollbars: _config.scrollbars,
       enablePullToRefresh: _config.enablePullToRefresh,
+      itemExtent: !_config.enableFixedExtent
+          ? null
+          : _isVertical
+          ? 100
+          : 200,
+      // The parent keeps short lists draggable, which pull-to-refresh needs.
+      physics: _config.enableBouncingPhysics
+          ? const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            )
+          : null,
       header: _config.enableHeader
           ? Container(
               color: Colors.red.withAlpha(204),
@@ -286,14 +310,19 @@ class _DisplayScreenState extends State<DisplayScreen> {
         title: const Text('ScrollInfinity Example'),
         actions: <Widget>[
           IconButton(
-            icon: const Icon(Icons.vertical_align_top),
+            icon: Icon(_scrollToStartIcon),
             onPressed: _scrollToStart,
             tooltip: 'Scroll To Start',
           ),
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _controller.refresh,
-            tooltip: 'Reset List',
+          ListenableBuilder(
+            listenable: _controller,
+            builder: (context, _) {
+              return IconButton(
+                icon: const Icon(Icons.refresh),
+                onPressed: _controller.isLoading ? null : _controller.refresh,
+                tooltip: 'Reset List',
+              );
+            },
           ),
         ],
       ),
