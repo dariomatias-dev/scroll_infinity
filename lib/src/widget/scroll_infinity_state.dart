@@ -34,6 +34,13 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
   /// position is unavailable when several lists share the controller.
   ScrollMetrics? _metrics;
 
+  /// The scrollable around a list with [ScrollInfinity.shrinkWrap].
+  ///
+  /// Such a list takes the size of its content instead of scrolling, so the
+  /// offset that brings its end into view is the one of this scrollable.
+  ScrollableState? _enclosingScrollable;
+  ScrollPosition? _enclosingPosition;
+
   /// The failure from the last fetch attempt, or `null` when it succeeded.
   /// Single source for both [hasError] and the error handed to
   /// `tryAgainBuilder`, so the two can never disagree.
@@ -189,13 +196,68 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
 
     if (metrics == null || !_canLoadAutomatically || _fillLimitReached) return;
 
-    if (metrics.maxScrollExtent > 0) {
+    if (metrics.maxScrollExtent > 0 || !_isEndNearEnclosingViewport(metrics)) {
       _viewportFillFetches = 0;
       return;
     }
 
     _viewportFillFetches++;
     unawaited(_fetchNextPage());
+  }
+
+  /// Whether the end of the list is within
+  /// [ScrollInfinity.loadMoreThreshold] of what [_enclosingScrollable] shows.
+  ///
+  /// Always `true` without one, when the list's own viewport is what counts.
+  bool _isEndNearEnclosingViewport(ScrollMetrics metrics) {
+    final viewport = _enclosingScrollable?.context.findRenderObject();
+    final list = context.findRenderObject();
+
+    if (viewport is! RenderBox || list is! RenderBox) return true;
+
+    final transform = list.getTransformTo(viewport);
+
+    // A list kept alive out of the viewport has no place in it.
+    if (transform.isZero()) return false;
+
+    final bounds = MatrixUtils.transformRect(
+      transform,
+      Offset.zero & list.size,
+    );
+    final distance = switch (metrics.axisDirection) {
+      AxisDirection.down => bounds.bottom - viewport.size.height,
+      AxisDirection.up => -bounds.top,
+      AxisDirection.right => bounds.right - viewport.size.width,
+      AxisDirection.left => -bounds.left,
+    };
+
+    return distance <= widget.loadMoreThreshold;
+  }
+
+  /// Starts following the scrollable around the list, if it needs to.
+  void _followEnclosingScrollable() {
+    final scrollable = widget.shrinkWrap
+        ? Scrollable.maybeOf(context, axis: widget.scrollDirection)
+        : null;
+    final position = scrollable?.position;
+
+    _enclosingScrollable = scrollable;
+
+    if (position != _enclosingPosition) {
+      _enclosingPosition?.removeListener(_onEnclosingScroll);
+      _enclosingPosition = position?..addListener(_onEnclosingScroll);
+    }
+
+    if (scrollable != null) {
+      // Depends on the window size, since a larger one may reveal the end of
+      // the list without any scrolling.
+      MediaQuery.maybeSizeOf(context);
+      _checkAfterLayout(_fillViewport);
+    }
+  }
+
+  void _onEnclosingScroll() {
+    if (!_isLoading && !_isEndOfList) _checkAfterLayout(_fillViewport);
   }
 
   /// Runs [check] once the coming frame is laid out and [_metrics] describes
@@ -457,12 +519,24 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+
+    _followEnclosingScrollable();
+  }
+
+  @override
   void didUpdateWidget(covariant ScrollInfinity<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
 
     if (widget.controller != oldWidget.controller) {
       oldWidget.controller?.detach(this);
       widget.controller?.attach(this);
+    }
+
+    if (widget.shrinkWrap != oldWidget.shrinkWrap ||
+        widget.scrollDirection != oldWidget.scrollDirection) {
+      _followEnclosingScrollable();
     }
 
     if (widget.scrollController != null) {
@@ -484,6 +558,7 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
   void dispose() {
     _isDisposed = true;
     widget.controller?.detach(this);
+    _enclosingPosition?.removeListener(_onEnclosingScroll);
     _ownedScrollController?.dispose();
 
     super.dispose();

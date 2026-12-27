@@ -408,5 +408,266 @@ void main() {
         expect(find.text('No items found.'), findsNothing);
       },
     );
+
+    // A list with `shrinkWrap` never scrolls inside another scroll view, whose
+    // offset then decides when a page is needed.
+    group('with shrinkWrap inside a scroll view', () {
+      Widget buildList({
+        required VoidCallback onFetch,
+        Axis scrollDirection = Axis.vertical,
+        bool reverse = false,
+        double itemExtent = 100,
+      }) {
+        return ScrollInfinity<String>(
+          shrinkWrap: true,
+          scrollDirection: scrollDirection,
+          reverse: reverse,
+          maxItems: 10,
+          loadData: (page) {
+            onFetch();
+            return mockLoadData(page, totalItems: 100);
+          },
+          itemBuilder: (item, index) {
+            return SizedBox.square(dimension: itemExtent, child: Text(item));
+          },
+        );
+      }
+
+      for (final (direction, reverse) in [
+        (Axis.vertical, false),
+        (Axis.vertical, true),
+        (Axis.horizontal, false),
+        (Axis.horizontal, true),
+      ]) {
+        testWidgets(
+          'Fetches as the scroll view nears the end of the list '
+          '(${direction.name}, reverse: $reverse)',
+          (tester) async {
+            final scrollController = ScrollController();
+            addTearDown(scrollController.dispose);
+
+            var callCount = 0;
+
+            await tester.pumpWidget(
+              buildTestableWidget(
+                SingleChildScrollView(
+                  controller: scrollController,
+                  scrollDirection: direction,
+                  reverse: reverse,
+                  child: SizedBox(
+                    width: direction == Axis.horizontal ? null : 100,
+                    height: direction == Axis.horizontal ? 100 : null,
+                    child: buildList(
+                      scrollDirection: direction,
+                      reverse: reverse,
+                      onFetch: () => callCount++,
+                    ),
+                  ),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+
+            // The test viewport measures 800x600. A page of 1000px leaves the
+            // threshold of 200px out of reach only in the vertical lists.
+            final initialCount = direction == Axis.vertical ? 1 : 2;
+            expect(callCount, initialCount);
+            expect(find.text('Load More'), findsNothing);
+
+            scrollController.jumpTo(
+              scrollController.position.maxScrollExtent - 250,
+            );
+            await tester.pumpAndSettle();
+            expect(callCount, initialCount);
+
+            scrollController.jumpTo(
+              scrollController.position.maxScrollExtent - 150,
+            );
+            await tester.pumpAndSettle();
+            expect(callCount, initialCount + 1);
+          },
+        );
+      }
+
+      testWidgets(
+        'Waits for the scroll view to reach a list below the fold',
+        (tester) async {
+          final scrollController = ScrollController();
+          addTearDown(scrollController.dispose);
+
+          var callCount = 0;
+
+          await tester.pumpWidget(
+            buildTestableWidget(
+              SingleChildScrollView(
+                controller: scrollController,
+                child: Column(
+                  children: [
+                    const SizedBox(height: 2000),
+                    buildList(itemExtent: 10, onFetch: () => callCount++),
+                  ],
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(callCount, 1);
+
+          scrollController.jumpTo(scrollController.position.maxScrollExtent);
+          await tester.pumpAndSettle();
+
+          // 100px per page, up to 200px past the end of the viewport.
+          expect(callCount, greaterThan(2));
+          expect(find.text('Load More'), findsNothing);
+          expect(scrollController.position.extentAfter, greaterThan(200));
+        },
+      );
+
+      testWidgets(
+        'Keeps loading when the window grows past the loaded items',
+        (tester) async {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = const Size(400, 600);
+          addTearDown(tester.view.reset);
+
+          var callCount = 0;
+
+          await tester.pumpWidget(
+            buildTestableWidget(
+              SingleChildScrollView(
+                child: buildList(onFetch: () => callCount++),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(callCount, 1);
+
+          tester.view.physicalSize = const Size(400, 1200);
+          await tester.pumpAndSettle();
+
+          expect(callCount, 2);
+        },
+      );
+
+      testWidgets(
+        'Does not fetch while kept alive out of the viewport',
+        (tester) async {
+          final scrollController = ScrollController();
+          addTearDown(scrollController.dispose);
+
+          final secondPage = Completer<List<String>?>();
+          var callCount = 0;
+
+          await tester.pumpWidget(
+            buildTestableWidget(
+              ListView(
+                controller: scrollController,
+                children: [
+                  _KeepAlive(
+                    child: ScrollInfinity<String>(
+                      shrinkWrap: true,
+                      maxItems: 2,
+                      loadData: (page) {
+                        callCount++;
+                        return page == 1
+                            ? secondPage.future
+                            : mockLoadData(page, maxItemsPerPage: 2);
+                      },
+                      itemBuilder: (item, index) {
+                        return SizedBox(height: 100, child: Text(item));
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 5000),
+                ],
+              ),
+            ),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+          await tester.pump();
+          expect(callCount, 2);
+
+          scrollController.jumpTo(3000);
+          await tester.pump();
+          secondPage.complete(['Item 2', 'Item 3']);
+          await tester.pumpAndSettle();
+
+          expect(callCount, 2);
+        },
+      );
+
+      testWidgets(
+        'Stops following the scroll view once shrinkWrap is turned off',
+        (tester) async {
+          final scrollController = ScrollController();
+          addTearDown(scrollController.dispose);
+
+          var callCount = 0;
+
+          Widget buildPage({required bool shrinkWrap}) {
+            return buildTestableWidget(
+              SingleChildScrollView(
+                controller: scrollController,
+                child: Column(
+                  children: [
+                    SizedBox(
+                      height: 400,
+                      child: ScrollInfinity<String>(
+                        shrinkWrap: shrinkWrap,
+                        maxItems: 10,
+                        loadData: (page) {
+                          callCount++;
+                          return mockLoadData(page, totalItems: 100);
+                        },
+                        itemBuilder: (item, index) {
+                          return SizedBox(height: 100, child: Text(item));
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 2000),
+                  ],
+                ),
+              ),
+            );
+          }
+
+          await tester.pumpWidget(buildPage(shrinkWrap: true));
+          await tester.pumpAndSettle();
+          await tester.pumpWidget(buildPage(shrinkWrap: false));
+          await tester.pumpAndSettle();
+
+          scrollController.jumpTo(500);
+          await tester.pumpAndSettle();
+          await tester.pumpWidget(const SizedBox());
+
+          // The list scrolls on its own, so only its offset matters.
+          expect(callCount, 1);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    });
   });
+}
+
+/// Keeps [child] mounted after it scrolls out of a lazy list.
+class _KeepAlive extends StatefulWidget {
+  const _KeepAlive({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_KeepAlive> createState() => _KeepAliveState();
+}
+
+class _KeepAliveState extends State<_KeepAlive>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+
+    return widget.child;
+  }
 }

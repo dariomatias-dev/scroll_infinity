@@ -251,6 +251,10 @@ class ScrollInfinity<T> extends StatefulWidget {
 
   /// Passed directly to the underlying [ListView.shrinkWrap].
   /// Defaults to `false`.
+  ///
+  /// Inside another scroll view, such a list takes the size of its content
+  /// and does not scroll. Pages are then fetched as that scroll view brings
+  /// the end of the list within [loadMoreThreshold].
   final bool shrinkWrap;
 
   /// Cache extent, in logical pixels, passed to the underlying
