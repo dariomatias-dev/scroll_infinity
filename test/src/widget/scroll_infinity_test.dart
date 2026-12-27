@@ -1,4 +1,6 @@
 import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter_test/flutter_test.dart';
@@ -558,6 +560,42 @@ void main() {
           // empty state must not claim the data source returned nothing.
           expect(find.text('Retry limit has been reached.'), findsOneWidget);
           expect(find.text('Nothing here'), findsNothing);
+        },
+      );
+
+      testWidgets(
+        'A page that fails while being read adds no items',
+        (tester) async {
+          var callCount = 0;
+
+          await tester.pumpWidget(
+            buildTestableWidget(
+              ScrollInfinity<String>(
+                maxItems: 10,
+                loadData: (page) async {
+                  callCount++;
+
+                  // `cast` checks each element only when it is read, so the
+                  // first call fails halfway through the page.
+                  return <Object>[
+                    'Item 0',
+                    if (callCount == 1) 1 else 'Item 1',
+                  ].cast<String>();
+                },
+                itemBuilder: (item, index) => Text(item),
+              ),
+            ),
+          );
+
+          await tester.pumpAndSettle();
+
+          expect(find.text('Item 0'), findsNothing);
+
+          await tester.tap(find.text('Try Again'));
+          await tester.pumpAndSettle();
+
+          expect(find.text('Item 0'), findsOneWidget);
+          expect(find.text('Item 1'), findsOneWidget);
         },
       );
 
@@ -1990,6 +2028,198 @@ void main() {
           expect(events, ['items:3', 'end']);
         },
       );
+
+      testWidgets(
+        'An exception thrown by onItemsLoaded is reported without failing '
+        'the fetch',
+        (tester) async {
+          final errors = <Object>[];
+
+          await tester.pumpWidget(
+            buildTestableWidget(
+              ScrollInfinity<String>(
+                maxItems: 10,
+                onItemsLoaded: (_) => throw StateError('analytics'),
+                onError: errors.add,
+                loadData: (page) => mockLoadData(page, totalItems: 3),
+                itemBuilder: (item, index) => Text(item),
+              ),
+            ),
+          );
+
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isStateError);
+          expect(find.text('Item 0'), findsOneWidget);
+          expect(find.text('Try Again'), findsNothing);
+
+          // `onError` is about `loadData`, which succeeded.
+          expect(errors, isEmpty);
+        },
+      );
+
+      testWidgets(
+        'An exception thrown by onItemsLoaded does not suppress onEndOfList',
+        (tester) async {
+          var endCount = 0;
+
+          await tester.pumpWidget(
+            buildTestableWidget(
+              ScrollInfinity<String>(
+                maxItems: 10,
+                onItemsLoaded: (_) => throw StateError('analytics'),
+                onEndOfList: () => endCount++,
+                loadData: (page) => mockLoadData(page, totalItems: 3),
+                itemBuilder: (item, index) => Text(item),
+              ),
+            ),
+          );
+
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isStateError);
+          expect(endCount, 1);
+        },
+      );
+
+      testWidgets(
+        'An exception thrown by onEndOfList is reported without showing an '
+        'error',
+        (tester) async {
+          await tester.pumpWidget(
+            buildTestableWidget(
+              ScrollInfinity<String>(
+                maxItems: 10,
+                onEndOfList: () => throw StateError('analytics'),
+                loadData: (page) => mockLoadData(page, totalItems: 3),
+                itemBuilder: (item, index) => Text(item),
+              ),
+            ),
+          );
+
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isStateError);
+          expect(find.text('Item 0'), findsOneWidget);
+          expect(find.text('Try Again'), findsNothing);
+        },
+      );
+
+      // Both failure kinds, since each one reaches `onError` differently.
+      for (final returnsNull in [true, false]) {
+        testWidgets(
+          'An exception thrown by onError keeps the retry available when '
+          'loadData ${returnsNull ? 'returns null' : 'throws'}',
+          (tester) async {
+            var errorCount = 0;
+
+            await tester.pumpWidget(
+              buildTestableWidget(
+                ScrollInfinity<String>(
+                  maxItems: 10,
+                  maxRetries: 1,
+                  onError: (_) {
+                    errorCount++;
+                    throw StateError('logger');
+                  },
+                  loadData: (page) async {
+                    if (returnsNull) return null;
+
+                    throw Exception('Failed to load data');
+                  },
+                  itemBuilder: (item, index) => Text(item),
+                ),
+              ),
+            );
+
+            // Not `pumpAndSettle`: a stuck loading indicator never settles.
+            await tester.pump();
+            await tester.pump();
+
+            expect(tester.takeException(), isStateError);
+            expect(errorCount, 1);
+            expect(find.byType(CircularProgressIndicator), findsNothing);
+            expect(find.text('Try Again'), findsOneWidget);
+          },
+        );
+      }
+
+      testWidgets(
+        'onError can rebuild the parent when loadData throws synchronously',
+        (tester) async {
+          Object? lastError;
+
+          await tester.pumpWidget(
+            buildTestableWidget(
+              StatefulBuilder(
+                builder: (context, setState) {
+                  return Column(
+                    children: [
+                      Text('Failed: ${lastError != null}'),
+                      Expanded(
+                        child: ScrollInfinity<String>(
+                          maxItems: 10,
+                          onError: (error) {
+                            setState(() => lastError = error);
+                          },
+                          // Not `async`, so it throws during `initState`.
+                          loadData: (page) => throw Exception('Offline'),
+                          itemBuilder: (item, index) => Text(item),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          );
+
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expect(find.text('Failed: true'), findsOneWidget);
+          expect(find.text('Try Again'), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'onItemsLoaded can rebuild the parent when loadData completes '
+        'synchronously',
+        (tester) async {
+          var loadedCount = 0;
+
+          await tester.pumpWidget(
+            buildTestableWidget(
+              StatefulBuilder(
+                builder: (context, setState) {
+                  return Column(
+                    children: [
+                      Text('Loaded: $loadedCount'),
+                      Expanded(
+                        child: ScrollInfinity<String>(
+                          maxItems: 10,
+                          onItemsLoaded: (items) {
+                            setState(() => loadedCount += items.length);
+                          },
+                          // What an in-memory cache would return.
+                          loadData: (page) => SynchronousFuture(['Cached']),
+                          itemBuilder: (item, index) => Text(item),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          );
+
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expect(find.text('Loaded: 1'), findsOneWidget);
+          expect(find.text('Cached'), findsOneWidget);
+        },
+      );
     });
 
     // Tests for driving a mounted `ScrollInfinity` via
@@ -2061,6 +2291,41 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(callCount, 2);
+        },
+      );
+
+      testWidgets(
+        'retry() called from onError retries until maxRetries is reached',
+        (tester) async {
+          final controller = ScrollInfinityController();
+          final loadingStates = <bool>[];
+          var callCount = 0;
+
+          await tester.pumpWidget(
+            buildTestableWidget(
+              ScrollInfinity<String>(
+                maxItems: 10,
+                maxRetries: 2,
+                controller: controller,
+                onError: (_) {
+                  loadingStates.add(controller.isLoading);
+                  controller.retry();
+                },
+                loadData: (page) {
+                  callCount++;
+                  return mockLoadData(page, throwErrorOnPage: true);
+                },
+                itemBuilder: (item, index) => Text(item),
+              ),
+            ),
+          );
+
+          await tester.pumpAndSettle();
+
+          // One initial attempt plus two retries.
+          expect(callCount, 3);
+          expect(loadingStates, [false, false, false]);
+          expect(find.text('Retry limit has been reached.'), findsOneWidget);
         },
       );
 

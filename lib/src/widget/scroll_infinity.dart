@@ -159,6 +159,10 @@ class ScrollInfinity<T> extends StatefulWidget {
 
   /// Called with the raw items returned by [loadData] whenever a fetch
   /// succeeds. Useful for analytics; it does not affect the build.
+  ///
+  /// An exception thrown here is reported through [FlutterError.reportError]
+  /// and does not count as a failed fetch. The same applies to [onEndOfList]
+  /// and [onError].
   final void Function(List<T> items)? onItemsLoaded;
 
   /// Called once the last page has been loaded — that is, when [loadData]
@@ -296,6 +300,10 @@ class ScrollInfinity<T> extends StatefulWidget {
   /// `null` instead of throwing.
   ///
   /// Use this to log or report the real error; it does not build UI.
+  ///
+  /// Calling [ScrollInfinityController.retry] from here retries right away.
+  /// Set [maxRetries] when doing so, otherwise a permanent failure is
+  /// retried forever.
   final void Function(Object error)? onError;
 
   // State-Specific Widgets

@@ -146,38 +146,79 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
       _error = null;
     });
 
+    List<T>? newItems;
+    Object? error;
+
     try {
-      final newItems = await widget.loadData(_pageIndex);
+      newItems = await _loadPage(_pageIndex);
+    } on Object catch (exception) {
+      error = exception;
+    }
 
-      if (_isDisposed || generation != _fetchGeneration) return;
+    if (_isDisposed || generation != _fetchGeneration) return;
 
-      if (newItems != null) {
+    if (newItems == null) {
+      error ??= Exception('loadData returned null for page $_pageIndex.');
+    }
+
+    // The new state is applied before any callback runs, so a callback that
+    // throws cannot leave it half updated and one that calls
+    // `ScrollInfinityController.retry` finds the fetch already finished.
+    setState(() {
+      _isLoading = false;
+      _error = error;
+
+      if (newItems == null) {
+        _retryCount++;
+      } else {
         _retryCount = 0;
         _itemMapper.addAll(newItems, interval: widget.interval);
         _pageIndex++;
         _isEndOfList = newItems.length < widget.maxItems;
-        _checkIfScreenIsFilledAndFetchMore();
-        widget.onItemsLoaded?.call(newItems);
+      }
+    });
 
-        if (_isEndOfList) widget.onEndOfList?.call();
-      } else {
-        _retryCount++;
-        _error = Exception('loadData returned null for page $_pageIndex.');
-        widget.onError?.call(_error!);
-      }
-    } on Object catch (error) {
-      if (_isDisposed || generation != _fetchGeneration) return;
-      _retryCount++;
-      _error = error;
-      widget.onError?.call(error);
-    } finally {
-      if (!_isDisposed && generation == _fetchGeneration) {
-        _isLoading = false;
-      }
+    if (newItems == null) {
+      _runCallback('onError', () => widget.onError?.call(error!));
+      return;
     }
 
-    if (mounted) {
-      setState(() {});
+    _checkIfScreenIsFilledAndFetchMore();
+    _runCallback('onItemsLoaded', () => widget.onItemsLoaded?.call(newItems!));
+
+    if (_isEndOfList) {
+      _runCallback('onEndOfList', () => widget.onEndOfList?.call());
+    }
+  }
+
+  /// Requests a page from [ScrollInfinity.loadData].
+  ///
+  /// Being `async`, it never completes synchronously, even when `loadData`
+  /// throws right away or returns an already completed future. Callbacks
+  /// therefore never run while the widget is being built.
+  ///
+  /// The page is copied so that a lazy list (e.g. one from [List.cast])
+  /// fails here, before any of its items reach the display list.
+  Future<List<T>?> _loadPage(int pageIndex) async {
+    final items = await widget.loadData(pageIndex);
+
+    return items == null ? null : List<T>.of(items);
+  }
+
+  /// Runs a caller-supplied callback, reporting anything it throws instead
+  /// of treating it as a failed fetch.
+  void _runCallback(String name, VoidCallback callback) {
+    try {
+      callback();
+    } on Object catch (exception, stackTrace) {
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: exception,
+          stack: stackTrace,
+          library: 'scroll_infinity',
+          context: ErrorDescription('while calling $name'),
+        ),
+      );
     }
   }
 
