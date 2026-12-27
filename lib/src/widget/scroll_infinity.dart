@@ -225,8 +225,13 @@ class ScrollInfinity<T> extends StatefulWidget {
   /// Determines whether scrollbars should be displayed. Defaults to `true`.
   final bool scrollbars;
 
-  /// Wraps the list in a [RefreshIndicator] that resets and refetches from
+  /// Wraps the list in a [RefreshIndicator] that refetches from
   /// [initialPageIndex] on pull-to-refresh. Defaults to `false`.
+  ///
+  /// The items stay on screen until the new first page replaces them. If
+  /// that fetch fails, they are kept, together with the pagination state,
+  /// and the failure is only passed to [onError].
+  /// [ScrollInfinityController.refresh] clears the list right away instead.
   ///
   /// Requires a vertical list. The gesture also works while the content is
   /// too short to scroll, unless [physics] says otherwise.

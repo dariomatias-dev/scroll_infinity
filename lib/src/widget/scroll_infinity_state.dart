@@ -19,6 +19,11 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
   int _fetchGeneration = 0;
   int _viewportFillFetches = 0;
   bool _isLoading = false;
+
+  /// Whether the fetch in progress was started by pull-to-refresh, which
+  /// keeps the items on screen until the new first page replaces them.
+  bool _isRefreshing = false;
+
   bool _isEndOfList = false;
   bool _isDisposed = false;
 
@@ -44,7 +49,7 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
   bool get isLoading => _isLoading;
 
   @override
-  bool get hasError => _error != null;
+  bool get hasError => _error != null && !_isRefreshing;
 
   @override
   bool get hasReachedEnd => _isEndOfList;
@@ -60,6 +65,9 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
   }
 
   _ScrollInfinityFooterType get _footerType {
+    // The `RefreshIndicator` already shows the progress.
+    if (_isRefreshing) return _ScrollInfinityFooterType.none;
+
     if (hasError) {
       return _retryLimitReached
           ? _ScrollInfinityFooterType.retryLimitReached
@@ -90,17 +98,37 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
     if (mounted) {
       setState(() {
         _fetchGeneration++;
-        _itemMapper.clear();
-        _pageIndex = widget.initialPageIndex;
-        _retryCount = 0;
-        _viewportFillFetches = 0;
         _isLoading = false;
-        _isEndOfList = false;
-        _error = null;
+        _isRefreshing = false;
+        _clearPages();
       });
 
       await _initialize();
     }
+  }
+
+  /// Drops every loaded page and takes pagination back to its start.
+  void _clearPages() {
+    _itemMapper.clear();
+    _pageIndex = widget.initialPageIndex;
+    _retryCount = 0;
+    _viewportFillFetches = 0;
+    _isEndOfList = false;
+    _error = null;
+  }
+
+  /// Fetches the first page again, replacing the list only once it arrives.
+  Future<void> _pullToRefresh() async {
+    // Nothing to wait for: the initial items replace the list right away.
+    if (widget.initialItems != null) return _reset();
+
+    setState(() {
+      _fetchGeneration++;
+      _isLoading = true;
+      _isRefreshing = true;
+    });
+
+    await _fetchPage(widget.initialPageIndex);
   }
 
   /// Whether automatic loading gave up on filling the viewport.
@@ -199,18 +227,24 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
 
     if (hasError && _retryLimitReached) return;
 
-    final generation = _fetchGeneration;
-
     setState(() {
       _isLoading = true;
       _error = null;
     });
 
+    await _fetchPage(_pageIndex);
+  }
+
+  /// Requests [pageIndex] and applies the outcome, unless a reset or a
+  /// refresh superseded this fetch in the meantime.
+  Future<void> _fetchPage(int pageIndex) async {
+    final generation = _fetchGeneration;
+
     List<T>? newItems;
     Object? error;
 
     try {
-      newItems = await _loadPage(_pageIndex);
+      newItems = await _loadPage(pageIndex);
     } on Object catch (exception) {
       error = exception;
     }
@@ -218,14 +252,25 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
     if (_isDisposed || generation != _fetchGeneration) return;
 
     if (newItems == null) {
-      error ??= Exception('loadData returned null for page $_pageIndex.');
+      error ??= Exception('loadData returned null for page $pageIndex.');
     }
 
     // The new state is applied before any callback runs, so a callback that
     // throws cannot leave it half updated and one that calls
     // `ScrollInfinityController.retry` finds the fetch already finished.
     setState(() {
+      final isRefresh = _isRefreshing;
+
       _isLoading = false;
+      _isRefreshing = false;
+
+      if (isRefresh) {
+        // A failed refresh leaves the items on screen as they were.
+        if (newItems == null && _itemMapper.displayItems.isNotEmpty) return;
+
+        _clearPages();
+      }
+
       _error = error;
 
       if (newItems == null) {
@@ -238,12 +283,13 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
       }
     });
 
+    _checkAfterLayout(_fillViewport);
+
     if (newItems == null) {
       _runCallback('onError', () => widget.onError?.call(error!));
       return;
     }
 
-    _checkAfterLayout(_fillViewport);
     _runCallback('onItemsLoaded', () => widget.onItemsLoaded?.call(newItems!));
 
     if (_isEndOfList) {
@@ -453,7 +499,7 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
 
     if (widget.enablePullToRefresh) {
       child = RefreshIndicator(
-        onRefresh: _reset,
+        onRefresh: _pullToRefresh,
         child: child,
       );
     }

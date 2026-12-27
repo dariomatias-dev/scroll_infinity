@@ -3429,6 +3429,225 @@ void main() {
         },
       );
 
+      // Each fetch stays pending until the test completes it. By default, a
+      // page of three items is enough to fill the viewport.
+      Widget buildPullableList({
+        required List<(int, Completer<List<String>?>)> fetches,
+        ScrollInfinityController? controller,
+        List<String>? initialItems,
+        void Function(Object error)? onError,
+        double itemHeight = 250,
+      }) {
+        return buildTestableWidget(
+          ScrollInfinity<String>(
+            maxItems: 3,
+            enablePullToRefresh: true,
+            controller: controller,
+            initialItems: initialItems,
+            onError: onError,
+            loadData: (page) {
+              final completer = Completer<List<String>?>();
+              fetches.add((page, completer));
+              return completer.future;
+            },
+            itemBuilder: (item, index) {
+              return SizedBox(height: itemHeight, child: Text(item));
+            },
+          ),
+        );
+      }
+
+      // Not `pumpAndSettle`: the indicator spins until the fetch completes.
+      Future<void> pull(WidgetTester tester) async {
+        await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump(const Duration(seconds: 1));
+      }
+
+      testWidgets(
+        'A pull keeps the items until the new first page replaces them',
+        (tester) async {
+          final fetches = <(int, Completer<List<String>?>)>[];
+
+          await tester.pumpWidget(buildPullableList(fetches: fetches));
+          fetches.last.$2.complete(['Old 0', 'Old 1', 'Old 2']);
+          await tester.pumpAndSettle();
+
+          await pull(tester);
+
+          expect(fetches.map((fetch) => fetch.$1), [0, 0]);
+          expect(find.text('Old 0'), findsOneWidget);
+
+          // The refresh indicator is the only one on screen.
+          expect(find.byType(RefreshProgressIndicator), findsOneWidget);
+          expect(find.byType(CircularProgressIndicator), findsNothing);
+
+          fetches.last.$2.complete(['New 0', 'New 1', 'New 2']);
+          await tester.pumpAndSettle();
+
+          expect(find.text('New 0'), findsOneWidget);
+          expect(find.text('Old 0'), findsNothing);
+          expect(find.byType(RefreshProgressIndicator), findsNothing);
+
+          // Pagination restarts after the new first page.
+          await tester.drag(find.byType(ListView), const Offset(0, -100));
+          await tester.pump();
+
+          expect(fetches.map((fetch) => fetch.$1), [0, 0, 1]);
+        },
+      );
+
+      testWidgets(
+        'A failed pull keeps the items and where pagination was',
+        (tester) async {
+          final fetches = <(int, Completer<List<String>?>)>[];
+          final errors = <Object>[];
+
+          await tester.pumpWidget(
+            buildPullableList(fetches: fetches, onError: errors.add),
+          );
+          fetches.last.$2.complete(['Old 0', 'Old 1', 'Old 2']);
+          await tester.pumpAndSettle();
+
+          await pull(tester);
+          fetches.last.$2.completeError(Exception('Offline'));
+          await tester.pumpAndSettle();
+
+          expect(errors, hasLength(1));
+          expect(find.text('Old 0'), findsOneWidget);
+          expect(find.text('Try Again', skipOffstage: false), findsNothing);
+
+          await tester.drag(find.byType(ListView), const Offset(0, -100));
+          await tester.pump();
+
+          expect(fetches.map((fetch) => fetch.$1), [0, 0, 1]);
+        },
+      );
+
+      testWidgets(
+        'A failed pull resumes the page fetch it interrupted',
+        (tester) async {
+          final fetches = <(int, Completer<List<String>?>)>[];
+
+          await tester.pumpWidget(
+            buildPullableList(
+              fetches: fetches,
+              onError: (_) {},
+              itemHeight: 100,
+            ),
+          );
+          fetches.last.$2.complete(['Old 0', 'Old 1', 'Old 2']);
+          await tester.pump();
+          await tester.pump();
+
+          // 300px of items leave room for page 1.
+          expect(fetches.map((fetch) => fetch.$1), [0, 1]);
+
+          await pull(tester);
+          expect(fetches.map((fetch) => fetch.$1), [0, 1, 0]);
+
+          fetches[1].$2.complete(['Stale']);
+          fetches[2].$2.completeError(Exception('Offline'));
+          await tester.pump();
+          await tester.pump();
+
+          expect(find.text('Old 0'), findsOneWidget);
+          expect(find.text('Stale'), findsNothing);
+          expect(fetches.map((fetch) => fetch.$1), [0, 1, 0, 1]);
+
+          fetches.last.$2.complete([]);
+          await tester.pumpAndSettle();
+        },
+      );
+
+      testWidgets(
+        'A pull brings the initial items back right away',
+        (tester) async {
+          final fetches = <(int, Completer<List<String>?>)>[];
+
+          await tester.pumpWidget(
+            buildPullableList(
+              fetches: fetches,
+              initialItems: ['Initial 0', 'Initial 1'],
+            ),
+          );
+          await tester.pump();
+          fetches.last.$2.complete(['Item 0']);
+          await tester.pumpAndSettle();
+          expect(find.text('Item 0', skipOffstage: false), findsOneWidget);
+
+          await pull(tester);
+
+          expect(find.text('Initial 0'), findsOneWidget);
+          expect(find.text('Item 0', skipOffstage: false), findsNothing);
+
+          fetches.last.$2.complete([]);
+          await tester.pumpAndSettle();
+        },
+      );
+
+      testWidgets(
+        'A failed pull on a list without items shows the new error',
+        (tester) async {
+          final fetches = <(int, Completer<List<String>?>)>[];
+          final controller = ScrollInfinityController();
+
+          await tester.pumpWidget(
+            buildPullableList(
+              fetches: fetches,
+              controller: controller,
+              onError: (_) {},
+            ),
+          );
+          fetches.last.$2.completeError(Exception('Offline'));
+          await tester.pumpAndSettle();
+          expect(find.text('Try Again'), findsOneWidget);
+
+          await pull(tester);
+
+          expect(find.text('Try Again'), findsNothing);
+          expect(find.byType(CircularProgressIndicator), findsNothing);
+          expect(controller.isLoading, isTrue);
+          expect(controller.hasError, isFalse);
+
+          fetches.last.$2.completeError(Exception('Still offline'));
+          await tester.pumpAndSettle();
+
+          expect(find.text('Try Again'), findsOneWidget);
+          expect(controller.isLoading, isFalse);
+          expect(controller.hasError, isTrue);
+        },
+      );
+
+      testWidgets(
+        'refresh() clears the items even while a pull is in progress',
+        (tester) async {
+          final fetches = <(int, Completer<List<String>?>)>[];
+          final controller = ScrollInfinityController();
+
+          await tester.pumpWidget(
+            buildPullableList(fetches: fetches, controller: controller),
+          );
+          fetches.last.$2.complete(['Old 0', 'Old 1', 'Old 2']);
+          await tester.pumpAndSettle();
+
+          await pull(tester);
+          controller.refresh();
+          await tester.pump();
+
+          expect(find.text('Old 0'), findsNothing);
+          expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+          fetches[1].$2.complete(['Pulled']);
+          fetches[2].$2.complete(['Refreshed']);
+          await tester.pumpAndSettle();
+
+          expect(find.text('Refreshed'), findsOneWidget);
+          expect(find.text('Pulled'), findsNothing);
+        },
+      );
+
       testWidgets(
         'onRefresh future stays pending until the refetch completes',
         (tester) async {
