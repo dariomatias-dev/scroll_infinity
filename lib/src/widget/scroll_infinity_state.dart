@@ -289,7 +289,7 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
     _checkAfterLayout(_fillViewport);
 
     if (newItems == null) {
-      _runCallback('onError', () => widget.onError?.call(error!, stackTrace!));
+      _reportFailure(pageIndex, error!, stackTrace!);
       return;
     }
 
@@ -312,6 +312,25 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
     final items = await widget.loadData(pageIndex);
 
     return items == null ? null : List<T>.of(items);
+  }
+
+  /// Hands a failed fetch to [ScrollInfinity.onError] or, without one,
+  /// prints it in debug mode so that it does not go unnoticed.
+  ///
+  /// It is not passed to [FlutterError.reportError]: crash reporters listen
+  /// there, and would record every lost connection as a crash.
+  void _reportFailure(int pageIndex, Object error, StackTrace stackTrace) {
+    final onError = widget.onError;
+
+    if (onError != null) {
+      _runCallback('onError', () => onError(error, stackTrace));
+    } else if (kDebugMode) {
+      debugPrintStack(
+        label: 'ScrollInfinity failed to load page $pageIndex: $error',
+        stackTrace: stackTrace,
+        maxFrames: 8,
+      );
+    }
   }
 
   /// Runs a caller-supplied callback, reporting anything it throws instead

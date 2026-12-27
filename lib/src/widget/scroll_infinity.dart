@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:scroll_infinity/src/controller/scroll_infinity_controller.dart';
@@ -339,6 +340,8 @@ class ScrollInfinity<T> extends StatefulWidget {
   /// Use this to log or report the real error; it does not build UI.
   /// `stackTrace` leads to where the exception was thrown, or, for the
   /// synthetic one, to [ScrollInfinity] itself.
+  ///
+  /// When `null`, failures are printed to the console in debug mode only.
   ///
   /// Calling [ScrollInfinityController.retry] from here retries right away.
   /// Set [maxRetries] when doing so, otherwise a permanent failure is

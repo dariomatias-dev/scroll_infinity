@@ -2183,6 +2183,48 @@ void main() {
         },
       );
 
+      for (final handled in [true, false]) {
+        testWidgets(
+          'A failure is ${handled ? 'not ' : ''}printed '
+          '${handled ? 'with' : 'without'} onError',
+          (tester) async {
+            final messages = <String?>[];
+            final originalDebugPrint = debugPrint;
+            debugPrint = (message, {wrapWidth}) => messages.add(message);
+
+            // The test binding requires `debugPrint` back before the test
+            // ends, which is too early for `addTearDown`.
+            try {
+              await tester.pumpWidget(
+                buildTestableWidget(
+                  ScrollInfinity<String>(
+                    maxItems: 10,
+                    onError: handled ? (_, _) {} : null,
+                    loadData: (page) {
+                      return mockLoadData(page, throwErrorOnPage: true);
+                    },
+                    itemBuilder: (item, index) => Text(item),
+                  ),
+                ),
+              );
+
+              await tester.pumpAndSettle();
+            } finally {
+              debugPrint = originalDebugPrint;
+            }
+
+            if (handled) {
+              expect(messages, isEmpty);
+            } else {
+              expect(
+                messages.first,
+                allOf(contains('page 0'), contains('Failed to load data')),
+              );
+            }
+          },
+        );
+      }
+
       testWidgets(
         'onError is not called when loadData succeeds',
         (tester) async {
