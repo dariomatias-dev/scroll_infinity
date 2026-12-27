@@ -33,6 +33,7 @@
 ## Sumário
 
 - [Sobre o Projeto](#sobre-o-projeto)
+- [Prévia](#prévia)
 - [Funcionalidades](#funcionalidades)
 - [Construído Com](#construído-com)
 - [Começando](#começando)
@@ -64,6 +65,14 @@ Oferece customização para carregamento manual/automático, widgets de estado p
 | ----------- | ---------------- |
 | Flutter SDK | 3.44.6           |
 | Dart SDK    | 3.12.2           |
+
+## Prévia
+
+<p align="center">
+  <img src="screenshots/catalog.gif" alt="Catálogo de produtos carregando páginas durante a rolagem" width="270">
+</p>
+
+O catálogo de produtos do [example](example): páginas carregadas ao rolar, categorias e busca.
 
 ## Funcionalidades
 

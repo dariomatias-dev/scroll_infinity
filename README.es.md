@@ -33,6 +33,7 @@
 ## Índice
 
 - [Sobre el Proyecto](#sobre-el-proyecto)
+- [Vista Previa](#vista-previa)
 - [Funcionalidades](#funcionalidades)
 - [Construido Con](#construido-con)
 - [Primeros Pasos](#primeros-pasos)
@@ -64,6 +65,14 @@ Ofrece personalización para carga manual/automática, widgets de estado propios
 | ----------- | ----------------- |
 | Flutter SDK | 3.44.6            |
 | Dart SDK    | 3.12.2            |
+
+## Vista Previa
+
+<p align="center">
+  <img src="screenshots/catalog.gif" alt="Catálogo de productos cargando páginas al desplazarse" width="270">
+</p>
+
+El catálogo de productos del [example](example): páginas cargadas al desplazar, categorías y búsqueda.
 
 ## Funcionalidades
 

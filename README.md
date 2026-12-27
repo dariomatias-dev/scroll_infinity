@@ -33,6 +33,7 @@
 ## Table of Contents
 
 - [About The Project](#about-the-project)
+- [Preview](#preview)
 - [Features](#features)
 - [Built With](#built-with)
 - [Getting Started](#getting-started)
@@ -64,6 +65,14 @@ It offers customization for manual/automatic loading, custom state widgets, and 
 | ----------- | ------------ |
 | Flutter SDK | 3.44.6       |
 | Dart SDK    | 3.12.2       |
+
+## Preview
+
+<p align="center">
+  <img src="screenshots/catalog.gif" alt="Product catalog loading pages while it scrolls" width="270">
+</p>
+
+The product catalog of the [example](example): pages loading on scroll, categories, and search.
 
 ## Features
 
