@@ -10,13 +10,18 @@ jobs:
   analyze:
     name: Format, analyze & test
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The minimum supported version and the one used in development.
+        flutter-version: [3.44.0, 3.44.6]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.44.6
+          flutter-version: ${{ matrix.flutter-version }}
           cache: true
 
       - name: Install dependencies
@@ -32,24 +37,31 @@ jobs:
         run: flutter test --coverage
 
       - name: Upload coverage
-        uses: codecov/codecov-action@v4
+        if: matrix.flutter-version == '3.44.6'
+        uses: codecov/codecov-action@v7
         with:
-          file: coverage/lcov.info
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: coverage/lcov.info
           fail_ci_if_error: false
 
   analyze-example:
     name: Analyze & test example app
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The minimum supported version and the one used in development.
+        flutter-version: [3.44.0, 3.44.6]
     defaults:
       run:
         working-directory: example
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.44.6
+          flutter-version: ${{ matrix.flutter-version }}
           cache: true
 
       - name: Install dependencies
@@ -60,3 +72,18 @@ jobs:
 
       - name: Run tests
         run: flutter test
+
+  publish-dry-run:
+    name: Validate package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.44.6
+          cache: true
+
+      - name: Publish dry run
+        run: dart pub publish --dry-run
