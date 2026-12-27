@@ -242,17 +242,20 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
 
     List<T>? newItems;
     Object? error;
+    StackTrace? stackTrace;
 
     try {
       newItems = await _loadPage(pageIndex);
-    } on Object catch (exception) {
+    } on Object catch (exception, exceptionStackTrace) {
       error = exception;
+      stackTrace = exceptionStackTrace;
     }
 
     if (_isDisposed || generation != _fetchGeneration) return;
 
-    if (newItems == null) {
-      error ??= Exception('loadData returned null for page $pageIndex.');
+    if (newItems == null && error == null) {
+      error = Exception('loadData returned null for page $pageIndex.');
+      stackTrace = StackTrace.current;
     }
 
     // The new state is applied before any callback runs, so a callback that
@@ -286,7 +289,7 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
     _checkAfterLayout(_fillViewport);
 
     if (newItems == null) {
-      _runCallback('onError', () => widget.onError?.call(error!));
+      _runCallback('onError', () => widget.onError?.call(error!, stackTrace!));
       return;
     }
 

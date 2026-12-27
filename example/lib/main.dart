@@ -574,8 +574,13 @@ class _DisplayScreenState extends State<DisplayScreen> {
     });
   }
 
-  void _onError(Object error) {
-    dev.log('ScrollInfinity fetch failed.', name: 'example', error: error);
+  void _onError(Object error, StackTrace stackTrace) {
+    dev.log(
+      'ScrollInfinity fetch failed.',
+      name: 'example',
+      error: error,
+      stackTrace: stackTrace,
+    );
 
     if (!mounted) return;
 

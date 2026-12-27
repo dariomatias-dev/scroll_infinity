@@ -2119,7 +2119,7 @@ void main() {
             buildTestableWidget(
               ScrollInfinity<String>(
                 maxItems: 10,
-                onError: (error) => capturedError = error,
+                onError: (error, _) => capturedError = error,
                 loadData: (page) {
                   return mockLoadData(page, throwErrorOnPage: true);
                 },
@@ -2136,6 +2136,32 @@ void main() {
       );
 
       testWidgets(
+        'onError receives the stack trace of the exception',
+        (tester) async {
+          StackTrace? capturedStackTrace;
+
+          Future<List<String>?> loadBrokenPage(int page) async {
+            throw const FormatException('Unexpected response');
+          }
+
+          await tester.pumpWidget(
+            buildTestableWidget(
+              ScrollInfinity<String>(
+                maxItems: 10,
+                onError: (_, stackTrace) => capturedStackTrace = stackTrace,
+                loadData: loadBrokenPage,
+                itemBuilder: (item, index) => Text(item),
+              ),
+            ),
+          );
+
+          await tester.pumpAndSettle();
+
+          expect(capturedStackTrace.toString(), contains('loadBrokenPage'));
+        },
+      );
+
+      testWidgets(
         'onError receives a synthetic exception when loadData returns null',
         (tester) async {
           Object? capturedError;
@@ -2144,7 +2170,7 @@ void main() {
             buildTestableWidget(
               ScrollInfinity<String>(
                 maxItems: 10,
-                onError: (error) => capturedError = error,
+                onError: (error, _) => capturedError = error,
                 loadData: (page) async => null,
                 itemBuilder: (item, index) => Text(item),
               ),
@@ -2166,7 +2192,7 @@ void main() {
             buildTestableWidget(
               ScrollInfinity<String>(
                 maxItems: 5,
-                onError: (_) => called = true,
+                onError: (_, _) => called = true,
                 loadData: (page) {
                   return mockLoadData(page, totalItems: 5, maxItemsPerPage: 5);
                 },
@@ -2358,7 +2384,7 @@ void main() {
               ScrollInfinity<String>(
                 maxItems: 10,
                 onItemsLoaded: (_) => throw StateError('analytics'),
-                onError: errors.add,
+                onError: (error, _) => errors.add(error),
                 loadData: (page) => mockLoadData(page, totalItems: 3),
                 itemBuilder: (item, index) => Text(item),
               ),
@@ -2436,7 +2462,7 @@ void main() {
                 ScrollInfinity<String>(
                   maxItems: 10,
                   maxRetries: 1,
-                  onError: (_) {
+                  onError: (_, _) {
                     errorCount++;
                     throw StateError('logger');
                   },
@@ -2477,7 +2503,7 @@ void main() {
                       Expanded(
                         child: ScrollInfinity<String>(
                           maxItems: 10,
-                          onError: (error) {
+                          onError: (error, _) {
                             setState(() => lastError = error);
                           },
                           // Not `async`, so it throws during `initState`.
@@ -2625,7 +2651,7 @@ void main() {
                 maxItems: 10,
                 maxRetries: 2,
                 controller: controller,
-                onError: (_) {
+                onError: (_, _) {
                   loadingStates.add(controller.isLoading);
                   controller.retry();
                 },
@@ -3435,7 +3461,7 @@ void main() {
         required List<(int, Completer<List<String>?>)> fetches,
         ScrollInfinityController? controller,
         List<String>? initialItems,
-        void Function(Object error)? onError,
+        void Function(Object error, StackTrace stackTrace)? onError,
         double itemHeight = 250,
       }) {
         return buildTestableWidget(
@@ -3505,7 +3531,10 @@ void main() {
           final errors = <Object>[];
 
           await tester.pumpWidget(
-            buildPullableList(fetches: fetches, onError: errors.add),
+            buildPullableList(
+              fetches: fetches,
+              onError: (error, _) => errors.add(error),
+            ),
           );
           fetches.last.$2.complete(['Old 0', 'Old 1', 'Old 2']);
           await tester.pumpAndSettle();
@@ -3533,7 +3562,7 @@ void main() {
           await tester.pumpWidget(
             buildPullableList(
               fetches: fetches,
-              onError: (_) {},
+              onError: (_, _) {},
               itemHeight: 100,
             ),
           );
@@ -3597,7 +3626,7 @@ void main() {
             buildPullableList(
               fetches: fetches,
               controller: controller,
-              onError: (_) {},
+              onError: (_, _) {},
             ),
           );
           fetches.last.$2.completeError(Exception('Offline'));

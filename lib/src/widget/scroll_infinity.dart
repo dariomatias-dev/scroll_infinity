@@ -337,11 +337,17 @@ class ScrollInfinity<T> extends StatefulWidget {
   /// `null` instead of throwing.
   ///
   /// Use this to log or report the real error; it does not build UI.
+  /// `stackTrace` leads to where the exception was thrown, or, for the
+  /// synthetic one, to [ScrollInfinity] itself.
   ///
   /// Calling [ScrollInfinityController.retry] from here retries right away.
   /// Set [maxRetries] when doing so, otherwise a permanent failure is
   /// retried forever.
-  final void Function(Object error)? onError;
+  final void Function(
+    Object error,
+    StackTrace stackTrace,
+  )?
+  onError;
 
   // State-Specific Widgets
 
