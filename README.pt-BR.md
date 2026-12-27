@@ -527,6 +527,6 @@ Desenvolvido por **Dário Matias**:
 
 - Portfolio: [https://dariomatias-dev.com](https://dariomatias-dev.com)
 - GitHub: [https://github.com/dariomatias-dev](https://github.com/dariomatias-dev)
-- Email: [matiasdario75@gmail.com](mailto:matiasdario75@gmail.com)
+- Email: [dariomatias.dev@gmail.com](mailto:dariomatias.dev@gmail.com)
 - Instagram: [https://instagram.com/dariomatias_dev](https://instagram.com/dariomatias_dev)
 - LinkedIn: [https://linkedin.com/in/dariomatias-dev](https://linkedin.com/in/dariomatias-dev)

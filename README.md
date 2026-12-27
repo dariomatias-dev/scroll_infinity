@@ -7,7 +7,7 @@
 
 <p align="center">
   <strong>Language:</strong>
-  <strong>English</strong> | <a href="README.es.md">Español</a> | <a href="README.pt.md">Português (BR)</a>
+  <strong>English</strong> | <a href="README.es.md">Español</a> | <a href="README.pt-BR.md">Português (BR)</a>
 </p>
 
 <h1 align="center">Scroll Infinity</h1>
@@ -527,6 +527,6 @@ Developed by **Dário Matias**:
 
 - Portfolio: [https://dariomatias-dev.com](https://dariomatias-dev.com)
 - GitHub: [https://github.com/dariomatias-dev](https://github.com/dariomatias-dev)
-- Email: [matiasdario75@gmail.com](mailto:matiasdario75@gmail.com)
+- Email: [dariomatias.dev@gmail.com](mailto:dariomatias.dev@gmail.com)
 - Instagram: [https://instagram.com/dariomatias_dev](https://instagram.com/dariomatias_dev)
 - LinkedIn: [https://linkedin.com/in/dariomatias-dev](https://linkedin.com/in/dariomatias-dev)
