@@ -19,15 +19,18 @@
   <br><br>
   <a href="https://pub.dev/packages/scroll_infinity">Ver no pub.dev</a>
   ·
+  <a href="https://dariomatias-dev.github.io/scroll_infinity/">Demo online</a>
+  ·
   <a href="https://github.com/dariomatias-dev/scroll_infinity/issues">Reportar Bug</a>
   ·
   <a href="https://github.com/dariomatias-dev/scroll_infinity/issues">Solicitar Funcionalidade</a>
 </p>
 
 <div align="center">
-  <img src="https://img.shields.io/pub/v/scroll_infinity.svg">
-  <img src="https://img.shields.io/pub/likes/scroll_infinity">
-  <img src="https://img.shields.io/pub/points/scroll_infinity">
+  <a href="https://pub.dev/packages/scroll_infinity"><img src="https://img.shields.io/pub/v/scroll_infinity.svg" alt="Versão no pub.dev"></a>
+  <a href="https://pub.dev/packages/scroll_infinity/score"><img src="https://img.shields.io/pub/likes/scroll_infinity" alt="Likes no pub.dev"></a>
+  <a href="https://pub.dev/packages/scroll_infinity/score"><img src="https://img.shields.io/pub/points/scroll_infinity" alt="Pontos no pub.dev"></a>
+  <a href="https://github.com/dariomatias-dev/scroll_infinity/actions/workflows/ci.yml"><img src="https://github.com/dariomatias-dev/scroll_infinity/actions/workflows/ci.yml/badge.svg?branch=main" alt="Status do CI"></a>
 </div>
 
 ## Sumário
@@ -72,7 +75,7 @@ Oferece customização para carregamento manual/automático, widgets de estado p
   <img src="screenshots/catalog.gif" alt="Catálogo de produtos carregando páginas durante a rolagem" width="270">
 </p>
 
-O catálogo de produtos do [example](example): páginas carregadas ao rolar, categorias e busca.
+O catálogo de produtos do [example](example): páginas carregadas ao rolar, categorias e busca. [Teste no navegador](https://dariomatias-dev.github.io/scroll_infinity/).
 
 ## Funcionalidades
 
