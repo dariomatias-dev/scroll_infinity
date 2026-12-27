@@ -1,16 +1,58 @@
-# example
+# Scroll Infinity Example
 
-A new Flutter project.
+A minimal list that loads 20 items at a time:
 
-## Getting Started
+```dart
+import 'package:flutter/material.dart';
+import 'package:scroll_infinity/scroll_infinity.dart';
 
-This project is a starting point for a Flutter application.
+void main() => runApp(const MaterialApp(home: ItemsScreen()));
 
-A few resources to get you started if this is your first Flutter project:
+class ItemsScreen extends StatelessWidget {
+  const ItemsScreen({super.key});
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+  static const _pageSize = 20;
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+  // Replace it with a request to your API.
+  Future<List<String>?> _loadPage(int pageIndex) async {
+    await Future<void>.delayed(const Duration(seconds: 1));
+
+    return List.generate(
+      _pageSize,
+      (index) => 'Item ${pageIndex * _pageSize + index + 1}',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: ScrollInfinity<String>(
+          maxItems: _pageSize,
+          loadData: _loadPage,
+          itemBuilder: (item, index) => ListTile(title: Text(item)),
+        ),
+      ),
+    );
+  }
+}
+```
+
+A page with fewer than `maxItems` items ends the list. When `loadData`
+throws or returns `null`, a "Try Again" button is shown.
+
+## The Example App
+
+This directory contains an app with two examples:
+
+| Example                      | What it shows                                                                                                 |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| [Catalog](lib/catalog)       | Search and categories that restart the list, an empty state, and a refresh button that follows the controller |
+| [Playground](lib/playground) | A form with most properties of the widget, applied to a list with simulated failures                          |
+
+Run it from the root of the repository:
+
+```bash
+cd example
+flutter run
+```
