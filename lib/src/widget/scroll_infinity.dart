@@ -170,7 +170,7 @@ class ScrollInfinity<T> extends StatefulWidget {
   ///
   /// The caller owns the instance it passes: it is never disposed by
   /// [ScrollInfinity] and must outlive the widget or be replaced before it
-  /// is disposed. This is the list's scroll position only — use [controller]
+  /// is disposed. This is the list's scroll position only: use [controller]
   /// to drive pagination.
   final ScrollController? scrollController;
 
@@ -182,7 +182,7 @@ class ScrollInfinity<T> extends StatefulWidget {
   /// and [onError].
   final void Function(List<T> items)? onItemsLoaded;
 
-  /// Called once the last page has been loaded — that is, when [loadData]
+  /// Called once the last page has been loaded, that is, when [loadData]
   /// returns fewer items than [maxItems], including when the very first
   /// page comes back short or empty.
   ///
@@ -215,7 +215,7 @@ class ScrollInfinity<T> extends StatefulWidget {
   /// A builder that inserts separators between list items.
   ///
   /// `index` is always the raw display position (0-based, interval
-  /// placeholders included) — unlike [itemBuilder]'s `index`, it is not
+  /// placeholders included). Unlike [itemBuilder]'s `index`, it is not
   /// affected by [useRealItemIndex].
   final Widget Function(
     BuildContext context,
@@ -367,9 +367,9 @@ class ScrollInfinity<T> extends StatefulWidget {
   /// A builder that constructs a custom 'Try Again' widget when an error
   /// occurs.
   ///
-  /// `error` is the failure that caused this state — the exception thrown
+  /// `error` is the failure that caused this state (the exception thrown
   /// by [loadData], or a synthetic [Exception] when [loadData] returned
-  /// `null` — so the message can be tailored to the kind of failure.
+  /// `null`), so the message can be tailored to the kind of failure.
   /// Calling `action` retries the failed page.
   ///
   /// This renders the error; use [onError] to log or report it.
