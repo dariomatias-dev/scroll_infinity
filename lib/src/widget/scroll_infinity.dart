@@ -62,6 +62,10 @@ class ScrollInfinity<T> extends StatefulWidget {
     this.loadMoreBuilder,
     this.retryLimitReached,
   }) : assert(
+         maxItems > 0,
+         'maxItems must be greater than zero.',
+       ),
+       assert(
          initialPageIndex >= 0,
          'The initial page index cannot be less than zero.',
        ),
@@ -124,6 +128,9 @@ class ScrollInfinity<T> extends StatefulWidget {
   itemBuilder;
 
   /// The maximum number of items to retrieve per request.
+  ///
+  /// Must be greater than zero. A page with fewer items than this ends the
+  /// list.
   final int maxItems;
 
   /// A list of items displayed before the first data fetch is initiated.

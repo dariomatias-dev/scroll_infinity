@@ -3759,6 +3759,19 @@ void main() {
         );
       });
 
+      for (final maxItems in [0, -1]) {
+        test('maxItems cannot be $maxItems', () {
+          expect(
+            () => ScrollInfinity<String>(
+              maxItems: maxItems,
+              loadData: (page) async => [],
+              itemBuilder: (item, index) => Text(item),
+            ),
+            throwsAssertionError,
+          );
+        });
+      }
+
       test('initialPageIndex cannot be negative', () {
         expect(
           () => ScrollInfinity<String>(
