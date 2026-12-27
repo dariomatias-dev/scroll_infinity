@@ -24,12 +24,12 @@ extension _ScrollInfinityFooterBuilder<T> on _ScrollInfinityState<T> {
 
   Widget _buildLoadMoreWidget() {
     if (widget.loadMoreBuilder != null) {
-      return widget.loadMoreBuilder!(_fetchNextPage);
+      return widget.loadMoreBuilder!(_loadMore);
     }
 
     return ScrollInfinityActionButton(
       label: 'Load More',
-      onPressed: _fetchNextPage,
+      onPressed: _loadMore,
     );
   }
 }

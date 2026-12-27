@@ -15,7 +15,8 @@ enum _ScrollInfinityFooterType {
   /// are left.
   retryLimitReached,
 
-  /// The manual "load more" trigger, shown when automatic loading is off.
+  /// The manual "load more" trigger, shown when automatic loading is off or
+  /// gave up on filling the viewport.
   manualLoad,
 
   /// The empty-state widget, shown when the initial fetch returned no items.

@@ -151,6 +151,10 @@ class ScrollInfinity<T> extends StatefulWidget {
   /// the current offset, or to share the position with another widget. When
   /// `null`, an internal controller is used instead.
   ///
+  /// Lists sharing one instance paginate independently, but
+  /// [ScrollController.offset] and [ScrollController.position] then throw,
+  /// since both require a single attached scroll view.
+  ///
   /// The caller owns the instance it passes: it is never disposed by
   /// [ScrollInfinity] and must outlive the widget or be replaced before it
   /// is disposed. This is the list's scroll position only — use [controller]
@@ -273,6 +277,11 @@ class ScrollInfinity<T> extends StatefulWidget {
   ///
   /// If `false`, a 'Load More' button will be displayed at the end of the
   /// list. Defaults to `true`.
+  ///
+  /// When the items do not fill the viewport, pages are fetched until they
+  /// do. After 10 such pages in a row (e.g. because [itemBuilder] hides
+  /// every item) the 'Load More' button is shown instead, and pressing it
+  /// resumes automatic loading.
   final bool automaticLoading;
 
   /// Distance in pixels from the end of the list at which the next page
@@ -330,7 +339,8 @@ class ScrollInfinity<T> extends StatefulWidget {
   tryAgainBuilder;
 
   /// A builder that constructs a custom 'Load More' widget when
-  /// [automaticLoading] is `false`.
+  /// [automaticLoading] is `false`, or when it stopped before filling the
+  /// viewport.
   final Widget Function(
     VoidCallback action,
   )?

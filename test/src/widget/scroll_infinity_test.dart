@@ -347,6 +347,137 @@ void main() {
       );
 
       testWidgets(
+        'Keeps loading when the viewport grows past the loaded items',
+        (tester) async {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = const Size(400, 300);
+          addTearDown(tester.view.reset);
+
+          var callCount = 0;
+
+          await tester.pumpWidget(
+            buildTestableWidget(
+              ScrollInfinity<String>(
+                maxItems: 10,
+                loadMoreThreshold: 0,
+                loadData: (page) {
+                  callCount++;
+                  return mockLoadData(page, totalItems: 100);
+                },
+                itemBuilder: (item, index) {
+                  return SizedBox(height: 50, child: Text(item));
+                },
+              ),
+            ),
+          );
+
+          await tester.pumpAndSettle();
+          expect(callCount, 1);
+
+          // 500px of items no longer scroll, so no scroll event can ask for
+          // the next page.
+          tester.view.physicalSize = const Size(400, 900);
+          await tester.pumpAndSettle();
+
+          expect(callCount, 2);
+          expect(find.text('Item 10'), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'Fills the viewport once the route covering the list is popped',
+        (tester) async {
+          final navigatorKey = GlobalKey<NavigatorState>();
+          var callCount = 0;
+
+          // A deep link builds the home route below an opaque one, where it
+          // is never laid out.
+          await tester.pumpWidget(
+            MaterialApp(
+              navigatorKey: navigatorKey,
+              initialRoute: '/details',
+              routes: {
+                '/': (context) {
+                  return Scaffold(
+                    body: ScrollInfinity<String>(
+                      maxItems: 5,
+                      loadData: (page) {
+                        callCount++;
+                        return mockLoadData(
+                          page,
+                          totalItems: 100,
+                          maxItemsPerPage: 5,
+                        );
+                      },
+                      itemBuilder: (item, index) {
+                        return SizedBox(height: 50, child: Text(item));
+                      },
+                    ),
+                  );
+                },
+                '/details': (context) => const Scaffold(body: Text('Details')),
+              },
+            ),
+          );
+
+          // The covered route shows a loading indicator that never ticks, so
+          // the fetch needs its own time to finish.
+          await tester.pump(const Duration(milliseconds: 50));
+          await tester.pump();
+
+          expect(tester.takeException(), isNull);
+          expect(callCount, 1);
+
+          navigatorKey.currentState!.pop();
+          await tester.pumpAndSettle();
+
+          // 250px per page against a 600px viewport.
+          expect(callCount, 3);
+          expect(find.text('Item 11'), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'Scrolling a list nested in an item does not fetch',
+        (tester) async {
+          var callCount = 0;
+
+          await tester.pumpWidget(
+            buildTestableWidget(
+              ScrollInfinity<String>(
+                maxItems: 10,
+                loadData: (page) {
+                  callCount++;
+                  return mockLoadData(page);
+                },
+                itemBuilder: (item, index) {
+                  return SizedBox(
+                    height: 200,
+                    child: ListView(
+                      key: ValueKey('nested $index'),
+                      scrollDirection: Axis.horizontal,
+                      children: const [SizedBox(width: 1500)],
+                    ),
+                  );
+                },
+              ),
+            ),
+          );
+
+          await tester.pumpAndSettle();
+          expect(callCount, 1);
+
+          await tester.drag(
+            find.byKey(const ValueKey('nested 0')),
+            const Offset(-1500, 0),
+          );
+          await tester.pumpAndSettle();
+
+          expect(callCount, 1);
+        },
+      );
+
+      testWidgets(
         'A page shorter than maxItems ends the list',
         (tester) async {
           var callCount = 0;
@@ -407,6 +538,77 @@ void main() {
           // One initial fetch plus at most _maxViewportFillFetches (10)
           // fetches attempting to fill the viewport.
           expect(callCount, 11);
+        },
+      );
+
+      testWidgets(
+        'Offers "Load More" once the viewport-fill limit is reached',
+        (tester) async {
+          var callCount = 0;
+
+          await tester.pumpWidget(
+            buildTestableWidget(
+              ScrollInfinity<int>(
+                maxItems: 10,
+                loadData: (page) async {
+                  callCount++;
+                  return List.generate(10, (i) => page * 10 + i);
+                },
+                // The first 15 pages are filtered out while building.
+                itemBuilder: (item, index) {
+                  return item < 150
+                      ? const SizedBox.shrink()
+                      : SizedBox(height: 100, child: Text('Item $item'));
+                },
+              ),
+            ),
+          );
+
+          await tester.pumpAndSettle();
+
+          expect(callCount, 11);
+          expect(find.text('Load More'), findsOneWidget);
+
+          await tester.tap(find.text('Load More'));
+          await tester.pumpAndSettle();
+
+          // The tap restores automatic loading, which stops at the first
+          // page that fills the viewport.
+          expect(callCount, 16);
+          expect(find.text('Item 150'), findsOneWidget);
+          expect(find.text('Load More'), findsNothing);
+        },
+      );
+
+      testWidgets(
+        'A failed fetch is not retried when the viewport is resized',
+        (tester) async {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = const Size(400, 300);
+          addTearDown(tester.view.reset);
+
+          var callCount = 0;
+
+          await tester.pumpWidget(
+            buildTestableWidget(
+              ScrollInfinity<String>(
+                maxItems: 10,
+                loadData: (page) {
+                  callCount++;
+                  return mockLoadData(page, throwErrorOnPage: true);
+                },
+                itemBuilder: (item, index) => Text(item),
+              ),
+            ),
+          );
+
+          await tester.pumpAndSettle();
+
+          tester.view.physicalSize = const Size(400, 900);
+          await tester.pumpAndSettle();
+
+          expect(callCount, 1);
+          expect(find.text('Try Again'), findsOneWidget);
         },
       );
 
@@ -1486,6 +1688,47 @@ void main() {
           expect(find.textContaining('interval_'), findsWidgets);
         },
       );
+
+      // With 20px items the first page leaves the viewport unfilled; with
+      // 100px items it scrolls, and the list is left at its end.
+      for (final itemHeight in [20.0, 100.0]) {
+        testWidgets(
+          'Turning automaticLoading on resumes loading with '
+          '${itemHeight.toInt()}px items',
+          (tester) async {
+            var callCount = 0;
+
+            Widget buildList({required bool automaticLoading}) {
+              return buildTestableWidget(
+                ScrollInfinity<String>(
+                  maxItems: 10,
+                  automaticLoading: automaticLoading,
+                  loadData: (page) {
+                    callCount++;
+                    return mockLoadData(page, totalItems: 15);
+                  },
+                  itemBuilder: (item, index) {
+                    return SizedBox(height: itemHeight, child: Text(item));
+                  },
+                ),
+              );
+            }
+
+            await tester.pumpWidget(buildList(automaticLoading: false));
+            await tester.pumpAndSettle();
+            await tester.drag(find.byType(ListView), const Offset(0, -2000));
+            await tester.pumpAndSettle();
+
+            expect(callCount, 1);
+            expect(find.text('Load More'), findsOneWidget);
+
+            await tester.pumpWidget(buildList(automaticLoading: true));
+            await tester.pumpAndSettle();
+
+            expect(callCount, 2);
+          },
+        );
+      }
 
       testWidgets(
         'Does not reset when initialItems changes',
@@ -2756,6 +2999,77 @@ void main() {
           await tester.pumpAndSettle();
 
           expect(find.text('Item 5'), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'Lists sharing one controller paginate independently',
+        (tester) async {
+          final shared = ScrollController();
+          addTearDown(shared.dispose);
+
+          final callCounts = [0, 0];
+
+          Widget buildSharedList(int index) {
+            return Expanded(
+              child: ScrollInfinity<String>(
+                key: ValueKey(index),
+                scrollController: shared,
+                maxItems: 10,
+                loadData: (page) {
+                  callCounts[index]++;
+                  return mockLoadData(page);
+                },
+                itemBuilder: (item, _) {
+                  return SizedBox(height: 100, child: Text(item));
+                },
+              ),
+            );
+          }
+
+          await tester.pumpWidget(
+            buildTestableWidget(
+              Column(children: [buildSharedList(0), buildSharedList(1)]),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expect(callCounts, [1, 1]);
+
+          await tester.drag(
+            find.byKey(const ValueKey(1)),
+            const Offset(0, -650),
+          );
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expect(callCounts, [1, 2]);
+        },
+      );
+
+      testWidgets(
+        'Switches from the internal controller to a supplied one',
+        (tester) async {
+          final external = ScrollController();
+          addTearDown(external.dispose);
+
+          var callCount = 0;
+
+          await tester.pumpWidget(buildList(onFetch: () => callCount++));
+          await tester.pumpAndSettle();
+
+          await tester.pumpWidget(
+            buildList(scrollController: external, onFetch: () => callCount++),
+          );
+          await tester.pumpAndSettle();
+          expect(callCount, 1);
+
+          external.jumpTo(external.position.maxScrollExtent);
+          await tester.pumpAndSettle();
+
+          expect(tester.takeException(), isNull);
+          expect(callCount, 2);
         },
       );
 

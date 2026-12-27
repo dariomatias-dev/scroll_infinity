@@ -22,6 +22,13 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
   bool _isEndOfList = false;
   bool _isDisposed = false;
 
+  /// The list's latest metrics, or `null` until it is first laid out, which
+  /// may take a while when another route covers it.
+  ///
+  /// Taken from notifications rather than from [_scrollController], whose
+  /// position is unavailable when several lists share the controller.
+  ScrollMetrics? _metrics;
+
   /// The failure from the last fetch attempt, or `null` when it succeeded.
   /// Single source for both [hasError] and the error handed to
   /// `tryAgainBuilder`, so the two can never disagree.
@@ -59,7 +66,7 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
           : _ScrollInfinityFooterType.error;
     }
     if (_isLoading) return _ScrollInfinityFooterType.loading;
-    if (!widget.automaticLoading && !_isEndOfList) {
+    if (!_isEndOfList && (!widget.automaticLoading || _fillLimitReached)) {
       return _ScrollInfinityFooterType.manualLoad;
     }
     if (_isEndOfList && _itemMapper.displayItems.isEmpty) {
@@ -73,7 +80,7 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
 
     if (widget.initialItems != null) {
       _itemMapper.addAll(widget.initialItems!, interval: widget.interval);
-      _checkIfScreenIsFilledAndFetchMore();
+      _checkAfterLayout(_fillViewport);
     } else {
       await _fetchNextPage();
     }
@@ -96,39 +103,84 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
     }
   }
 
-  void _onScroll() {
-    if (!widget.automaticLoading) return;
+  /// Whether automatic loading gave up on filling the viewport.
+  bool get _fillLimitReached => _viewportFillFetches >= _maxViewportFillFetches;
 
-    if (_scrollController.position.pixels >=
-            _scrollController.position.maxScrollExtent -
-                widget.loadMoreThreshold &&
-        !_isLoading &&
-        !_isEndOfList &&
-        !hasError) {
-      unawaited(_fetchNextPage());
+  /// Handles a change to the list's extents, such as its first layout or a
+  /// resized viewport.
+  bool _onMetricsChanged(ScrollMetricsNotification notification) {
+    if (notification.depth == 0) {
+      _metrics = notification.metrics;
+      _fillViewport();
     }
+
+    return false;
   }
 
-  void _checkIfScreenIsFilledAndFetchMore() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted ||
-          !widget.automaticLoading ||
-          _isEndOfList ||
-          _isLoading ||
-          !_scrollController.hasClients) {
-        return;
-      }
+  /// Handles a change to the scroll offset.
+  bool _onScroll(ScrollUpdateNotification notification) {
+    // Scrollables nested in the items report a greater depth.
+    if (notification.depth == 0) {
+      _metrics = notification.metrics;
+      _loadIfNearEnd();
+    }
 
-      if (_scrollController.position.maxScrollExtent > 0) {
-        _viewportFillFetches = 0;
-        return;
-      }
+    return false;
+  }
 
-      if (_viewportFillFetches >= _maxViewportFillFetches) return;
+  bool get _canLoadAutomatically =>
+      mounted &&
+      widget.automaticLoading &&
+      !_isLoading &&
+      !_isEndOfList &&
+      !hasError;
 
-      _viewportFillFetches++;
-      unawaited(_fetchNextPage());
-    });
+  /// Fetches the next page when the offset is within
+  /// [ScrollInfinity.loadMoreThreshold] of the end.
+  void _loadIfNearEnd() {
+    final metrics = _metrics;
+
+    if (metrics == null || !_canLoadAutomatically) return;
+    if (metrics.extentAfter > widget.loadMoreThreshold) return;
+
+    unawaited(_loadMore());
+  }
+
+  /// Fetches the next page when the list is too short to scroll, since no
+  /// scroll event could then ask for it.
+  void _fillViewport() {
+    final metrics = _metrics;
+
+    if (metrics == null || !_canLoadAutomatically || _fillLimitReached) return;
+
+    if (metrics.maxScrollExtent > 0) {
+      _viewportFillFetches = 0;
+      return;
+    }
+
+    _viewportFillFetches++;
+    unawaited(_fetchNextPage());
+  }
+
+  /// Runs [check] once the coming frame is laid out and [_metrics] describes
+  /// it.
+  ///
+  /// The framework delivers the frame's [ScrollMetricsNotification] in a
+  /// microtask scheduled during layout, so the check waits for a later one.
+  /// It cannot rely on the notification alone: none is sent when the metrics
+  /// stay the same, as with a page of zero-extent items.
+  void _checkAfterLayout(VoidCallback check) {
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => scheduleMicrotask(check),
+    );
+  }
+
+  /// Fetches the next page on the user's initiative, by scrolling or through
+  /// the "Load More" button, which renews the viewport-fill allowance.
+  Future<void> _loadMore() {
+    _viewportFillFetches = 0;
+
+    return _fetchNextPage();
   }
 
   bool get _retryLimitReached =>
@@ -183,7 +235,7 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
       return;
     }
 
-    _checkIfScreenIsFilledAndFetchMore();
+    _checkAfterLayout(_fillViewport);
     _runCallback('onItemsLoaded', () => widget.onItemsLoaded?.call(newItems!));
 
     if (_isEndOfList) {
@@ -331,7 +383,6 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
 
     widget.controller?.attach(this);
     unawaited(_initialize());
-    _scrollController.addListener(_onScroll);
   }
 
   @override
@@ -343,23 +394,18 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
       widget.controller?.attach(this);
     }
 
-    if (widget.scrollController != oldWidget.scrollController) {
-      (oldWidget.scrollController ?? _ownedScrollController)?.removeListener(
-        _onScroll,
-      );
-
-      if (widget.scrollController != null) {
-        _ownedScrollController?.dispose();
-        _ownedScrollController = null;
-      }
-
-      _scrollController.addListener(_onScroll);
+    if (widget.scrollController != null) {
+      _ownedScrollController?.dispose();
+      _ownedScrollController = null;
     }
 
     if (widget.maxItems != oldWidget.maxItems ||
         widget.interval != oldWidget.interval ||
         widget.initialPageIndex != oldWidget.initialPageIndex) {
       unawaited(_reset());
+    } else if (widget.automaticLoading && !oldWidget.automaticLoading) {
+      // The list may already be at its end, where the "Load More" button was.
+      _checkAfterLayout(_loadIfNearEnd);
     }
   }
 
@@ -367,9 +413,6 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
   void dispose() {
     _isDisposed = true;
     widget.controller?.detach(this);
-    (widget.scrollController ?? _ownedScrollController)?.removeListener(
-      _onScroll,
-    );
     _ownedScrollController?.dispose();
 
     super.dispose();
@@ -381,7 +424,13 @@ class _ScrollInfinityState<T> extends State<ScrollInfinity<T>>
       behavior: ScrollConfiguration.of(context).copyWith(
         scrollbars: widget.scrollbars,
       ),
-      child: _buildListView(),
+      child: NotificationListener<ScrollMetricsNotification>(
+        onNotification: _onMetricsChanged,
+        child: NotificationListener<ScrollUpdateNotification>(
+          onNotification: _onScroll,
+          child: _buildListView(),
+        ),
+      ),
     );
 
     if (widget.enablePullToRefresh) {
