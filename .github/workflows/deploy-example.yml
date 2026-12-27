@@ -1,0 +1,48 @@
+name: Deploy example
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/deploy-example.yml
+      - example/**
+      - lib/**
+      - pubspec.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Build & deploy to GitHub Pages
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.44.6
+          cache: true
+
+      - name: Build web app
+        working-directory: example
+        run: flutter build web --release --base-href /scroll_infinity/
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: example/build/web
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v5
